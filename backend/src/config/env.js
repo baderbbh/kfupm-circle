@@ -4,8 +4,9 @@ import 'dotenv/config';
 // imports them from this file instead of reading process.env directly.
 const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
-  port: Number(process.env.PORT) || 5000,
+  port: Number(process.env.PORT) || 5001,
   clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
+  mongoUri: process.env.MONGODB_URI,
 };
 
 env.isProduction = env.nodeEnv === 'production';
