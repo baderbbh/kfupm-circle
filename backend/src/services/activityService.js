@@ -1,4 +1,7 @@
 import Activity from '../models/Activity.js';
+import EventInterest from '../models/EventInterest.js';
+import User from '../models/User.js';
+import Profile from '../models/Profile.js';
 
 // get all active activities
 async function getActivities() {
@@ -50,10 +53,77 @@ async function cancelActivity(id) {
   ).exec();
 }
 
+// mark student as interested
+async function markEventInterest(activityId, userId) {
+  const activity = await Activity.findOne({
+    _id: activityId,
+    status: 'active'
+  }).exec();
+
+  if (!activity) {
+    throw new Error('Activity not found');
+  }
+
+  return await EventInterest.findOneAndUpdate(
+    { activityId: activityId, userId: userId },
+    {
+      $setOnInsert: {
+        activityId: activityId,
+        userId: userId
+      }
+    },
+    {
+      upsert: true,
+      returnDocument: 'after',
+      runValidators: true
+    }
+  ).exec();
+}
+
+// get students interested in an activity
+async function getInterestedStudents(activityId) {
+  const interests = await EventInterest.find({
+    activityId: activityId
+  }).exec();
+
+  const students = [];
+
+  for (const interest of interests) {
+    const user = await User.findOne({
+      _id: interest.userId,
+      role: 'student',
+      accountStatus: 'active'
+    }).exec();
+
+    if (user) {
+      const profile = await Profile.findOne({
+        userId: user._id
+      }).exec();
+
+      students.push({ user, profile });
+    }
+  }
+
+  return students;
+}
+
+// find companions for an activity
+async function findCompanions(activityId, userId) {
+  const students = await getInterestedStudents(activityId);
+
+  // exclude current student
+  return students.filter(student =>
+    student.user._id.toString() !== userId.toString()
+  );
+}
+
 export {
   getActivities,
   getActivityById,
   createActivity,
   updateActivity,
-  cancelActivity
+  cancelActivity,
+  markEventInterest,
+  getInterestedStudents,
+  findCompanions
 };
