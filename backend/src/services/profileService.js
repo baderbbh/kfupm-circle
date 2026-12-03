@@ -1,4 +1,5 @@
 import Profile from '../models/Profile.js';
+import User from '../models/User.js';
 
 // get user profile
 async function getProfile(userId) {
@@ -37,9 +38,63 @@ async function updateProfile(userId, data) {
     { returnDocument: 'after', runValidators: true }
   ).exec();
 }
+// get student by id
+async function getStudentById(id) {
+  const user = await User.findOne({
+    _id: id,
+    role: 'student',
+    accountStatus: 'active'
+  }).exec();
+
+  if (!user) {
+    return null;
+  }
+
+  const profile = await Profile.findOne({
+    userId: id
+  }).exec();
+
+  return { user, profile };
+}
+
+// search students
+async function searchStudents(filters = {}) {
+  const query = {};
+
+  if (filters.major) {
+    query.major = filters.major;
+  }
+
+  if (filters.course) {
+    query.courses = filters.course;
+  }
+
+  if (filters.interest) {
+    query.interests = filters.interest;
+  }
+
+  const profiles = await Profile.find(query).exec();
+  const students = [];
+
+  for (const profile of profiles) {
+    const user = await User.findOne({
+      _id: profile.userId,
+      role: 'student',
+      accountStatus: 'active'
+    }).exec();
+
+    if (user) {
+      students.push({ user, profile });
+    }
+  }
+
+  return students;
+}
 
 export {
   getProfile,
   createProfile,
-  updateProfile
+  updateProfile,
+  getStudentById,
+  searchStudents
 };
