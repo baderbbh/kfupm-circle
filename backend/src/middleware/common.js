@@ -24,7 +24,10 @@ export default function applyCommonMiddleware(app) {
 
   // Logs each request: short colored lines while developing,
   // standard Apache-style lines in production.
-  app.use(morgan(env.isProduction ? 'combined' : 'dev'));
+  // Skipped while the automated tests run, to keep their output readable.
+  if (!env.isTest) {
+    app.use(morgan(env.isProduction ? 'combined' : 'dev'));
+  }
 
   // Reads JSON and form bodies into req.body, with a size limit.
   app.use(express.json({ limit: '1mb' }));

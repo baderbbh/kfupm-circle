@@ -45,6 +45,23 @@ function toApiError(err) {
     );
   }
 
+  // Plain errors thrown by the services, e.g. new Error('Club not found')
+  if (err.constructor === Error && typeof err.message === 'string') {
+    const message = err.message;
+    if (message === 'Invalid ID') {
+      return ApiError.badRequest('Invalid id');
+    }
+    if (/not found$/i.test(message)) {
+      return ApiError.notFound(message);
+    }
+    if (/already exists$/i.test(message)) {
+      return ApiError.conflict(message);
+    }
+    if (/^cannot /i.test(message) || /^invalid /i.test(message)) {
+      return ApiError.badRequest(message);
+    }
+  }
+
   // Errors from other libraries that already carry an HTTP status
   const status = err.status || err.statusCode;
   if (status >= 400 && status < 500) {
