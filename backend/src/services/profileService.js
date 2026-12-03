@@ -38,6 +38,7 @@ async function updateProfile(userId, data) {
     { returnDocument: 'after', runValidators: true }
   ).exec();
 }
+
 // get student by id
 async function getStudentById(id) {
   const user = await User.findOne({
@@ -91,10 +92,64 @@ async function searchStudents(filters = {}) {
   return students;
 }
 
+// recommend similar students
+async function getRecommendations(userId) {
+  const profile = await getProfile(userId);
+
+  if (!profile) {
+    return [];
+  }
+
+  const students = await searchStudents();
+  const recommendations = [];
+
+  for (const student of students) {
+
+    // skip current student
+    if (student.user._id.toString() === userId.toString()) {
+      continue;
+    }
+
+    let score = 0;
+
+    // matching major
+    if (student.profile.major === profile.major) {
+      score++;
+    }
+
+    // matching courses
+    for (const course of student.profile.courses) {
+      if (profile.courses.includes(course)) {
+        score++;
+      }
+    }
+
+    // matching interests
+    for (const interest of student.profile.interests) {
+      if (profile.interests.includes(interest)) {
+        score++;
+      }
+    }
+
+    if (score > 0) {
+      recommendations.push({
+        ...student,
+        score: score
+      });
+    }
+  }
+
+  // sort by highest score
+  recommendations.sort((a, b) => b.score - a.score);
+
+  return recommendations;
+}
+
 export {
   getProfile,
   createProfile,
   updateProfile,
   getStudentById,
-  searchStudents
+  searchStudents,
+  getRecommendations
 };
