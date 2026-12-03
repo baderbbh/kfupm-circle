@@ -7,8 +7,27 @@ const env = {
   port: Number(process.env.PORT) || 5001,
   clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
   mongoUri: process.env.MONGODB_URI,
+
+  // Sign-in tokens
+  jwtSecret: process.env.JWT_SECRET,
+  jwtExpiresIn: process.env.JWT_EXPIRES_IN || '1d',
+
+  // Email verification codes
+  verificationCodeMinutes: Number(process.env.VERIFICATION_CODE_MINUTES) || 15,
 };
 
 env.isProduction = env.nodeEnv === 'production';
+env.isTest = env.nodeEnv === 'test';
+
+// The server must never sign tokens with a guessable secret in production.
+if (!env.jwtSecret) {
+  if (env.isProduction) {
+    throw new Error('JWT_SECRET is missing. Add it to backend/.env.');
+  }
+  env.jwtSecret = 'development-only-secret-change-me';
+  if (!env.isTest) {
+    console.warn('JWT_SECRET is not set. Using a development-only secret.');
+  }
+}
 
 export default env;
