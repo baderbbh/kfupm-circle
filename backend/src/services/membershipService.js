@@ -1,8 +1,12 @@
 import Membership from '../models/Membership.js';
 import Club from '../models/Club.js';
+import User from '../models/User.js';
+import { checkExists } from '../utils/dbValidation.js';
 
 // request to join a club
 async function requestMembership(clubId, userId) {
+  await checkExists(User, userId);
+
   const club = await Club.findOne({
     _id: clubId,
     status: 'approved'
@@ -31,6 +35,8 @@ async function requestMembership(clubId, userId) {
 
 // get pending membership requests
 async function getMembershipRequests(clubId) {
+  await checkExists(Club, clubId);
+
   return await Membership.find({
     clubId: clubId,
     status: 'pending'
@@ -65,6 +71,8 @@ async function rejectMembership(clubId, requestId) {
 
 // get approved club members
 async function getClubMembers(clubId) {
+  await checkExists(Club, clubId);
+
   return await Membership.find({
     clubId: clubId,
     status: 'approved'

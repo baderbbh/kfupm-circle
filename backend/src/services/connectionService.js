@@ -1,7 +1,12 @@
 import Connection from '../models/Connection.js';
+import User from '../models/User.js';
+import { checkExists } from '../utils/dbValidation.js';
 
 // send connection request
 async function sendConnectionRequest(senderId, receiverId) {
+  await checkExists(User, senderId);
+  await checkExists(User, receiverId);
+
   if (senderId.toString() === receiverId.toString()) {
     throw new Error('Cannot connect with yourself');
   }

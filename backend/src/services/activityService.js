@@ -2,6 +2,8 @@ import Activity from '../models/Activity.js';
 import EventInterest from '../models/EventInterest.js';
 import User from '../models/User.js';
 import Profile from '../models/Profile.js';
+import Club from '../models/Club.js';
+import { checkExists } from '../utils/dbValidation.js';
 
 // get all active activities
 async function getActivities() {
@@ -17,6 +19,8 @@ async function getActivityById(id) {
 
 // create activity
 async function createActivity(clubId, data) {
+  await checkExists(Club, clubId);
+
   const activity = new Activity({
     clubId: clubId,
     title: data.title,
@@ -55,6 +59,8 @@ async function cancelActivity(id) {
 
 // mark student as interested
 async function markEventInterest(activityId, userId) {
+  await checkExists(User, userId);
+
   const activity = await Activity.findOne({
     _id: activityId,
     status: 'active'
@@ -82,6 +88,8 @@ async function markEventInterest(activityId, userId) {
 
 // get students interested in an activity
 async function getInterestedStudents(activityId) {
+  await checkExists(Activity, activityId);
+
   const interests = await EventInterest.find({
     activityId: activityId
   }).exec();
@@ -109,6 +117,8 @@ async function getInterestedStudents(activityId) {
 
 // find companions for an activity
 async function findCompanions(activityId, userId) {
+  await checkExists(User, userId);
+
   const students = await getInterestedStudents(activityId);
 
   // exclude current student

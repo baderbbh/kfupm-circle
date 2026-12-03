@@ -1,4 +1,6 @@
 import Club from '../models/Club.js';
+import User from '../models/User.js';
+import { checkExists } from '../utils/dbValidation.js';
 
 // get all approved clubs
 async function getClubs() {
@@ -14,6 +16,8 @@ async function getClubById(id) {
 
 // create club proposal
 async function createClubProposal(userId, data) {
+  await checkExists(User, userId);
+
   const club = new Club({
     name: data.name,
     description: data.description,

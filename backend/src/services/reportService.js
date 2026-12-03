@@ -1,7 +1,24 @@
 import Report from '../models/Report.js';
+import User from '../models/User.js';
+import Club from '../models/Club.js';
+import Activity from '../models/Activity.js';
+import { checkExists } from '../utils/dbValidation.js';
 
 // create a report
 async function createReport(reporterId, data) {
+  await checkExists(User, reporterId);
+
+  // check what is being reported
+  if (data.targetType === 'user') {
+    await checkExists(User, data.targetId);
+  } else if (data.targetType === 'club') {
+    await checkExists(Club, data.targetId);
+  } else if (data.targetType === 'activity') {
+    await checkExists(Activity, data.targetId);
+  } else {
+    throw new Error('Invalid report target type');
+  }
+
   const report = new Report({
     reporterId: reporterId,
     targetType: data.targetType,

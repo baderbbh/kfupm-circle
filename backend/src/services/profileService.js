@@ -1,5 +1,6 @@
 import Profile from '../models/Profile.js';
 import User from '../models/User.js';
+import { checkExists } from '../utils/dbValidation.js';
 
 // get user profile
 async function getProfile(userId) {
@@ -8,6 +9,8 @@ async function getProfile(userId) {
 
 // create profile
 async function createProfile(userId, data) {
+  await checkExists(User, userId);
+
   const profile = new Profile({
     userId: userId,
     major: data.major,
@@ -23,6 +26,8 @@ async function createProfile(userId, data) {
 
 // update profile
 async function updateProfile(userId, data) {
+  await checkExists(User, userId);
+
   return await Profile.findOneAndUpdate(
     { userId: userId },
     {
