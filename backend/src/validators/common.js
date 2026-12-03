@@ -31,15 +31,51 @@ export const requiredString = (name, { min = 1, max = 200 } = {}) =>
     .withMessage(`${name} must be between ${min} and ${max} characters`);
 
 // Optional text field, only checked when it is sent
-export const optionalString = (name, { max = 200 } = {}) =>
+export const optionalString = (name, { min = 0, max = 200 } = {}) =>
   body(name)
     .optional()
     .isString()
     .withMessage(`${name} must be text`)
     .bail()
     .trim()
-    .isLength({ max })
-    .withMessage(`${name} must be at most ${max} characters`);
+    .isLength({ min, max })
+    .withMessage(
+      min > 0
+        ? `${name} must be between ${min} and ${max} characters`
+        : `${name} must be at most ${max} characters`,
+    );
+
+// Required value from a fixed list, e.g. oneOf('type', ['major', 'course'])
+export const oneOf = (name, values, location = body) =>
+  location(name)
+    .exists({ values: 'falsy' })
+    .withMessage(`${name} is required`)
+    .bail()
+    .isIn(values)
+    .withMessage(`${name} must be one of: ${values.join(', ')}`);
+
+// Optional date in ISO 8601 format, e.g. 2026-12-20T18:00:00+03:00,
+// converted to a Date. With future: true it must be later than now.
+export const optionalDate = (name, { future = false } = {}) => {
+  let rule = body(name)
+    .optional()
+    .isISO8601()
+    .withMessage(`${name} must be a date, e.g. 2026-12-20T18:00:00+03:00`)
+    .bail()
+    .toDate();
+  if (future) {
+    rule = rule
+      .custom((value) => value.getTime() > Date.now())
+      .withMessage(`${name} must be in the future`);
+  }
+  return rule;
+};
+
+// Required date, same format as optionalDate
+export const requiredDate = (name, options) => [
+  body(name).exists({ values: 'falsy' }).withMessage(`${name} is required`),
+  optionalDate(name, options),
+];
 
 // KFUPM email address, e.g. s202535350@kfupm.edu.sa
 export const kfupmEmail = (name = 'email') =>
