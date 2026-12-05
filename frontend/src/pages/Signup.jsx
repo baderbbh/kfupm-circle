@@ -1,15 +1,15 @@
 import { useState } from "react";
+import { signup } from "../services/authService";
 import "./Login.css";
 import "./Signup.css";
 
 export default function Signup({
   onBackToLogin,
   onCreateAccount,
-  existingEmails,
 }) {
   const [errors, setErrors] = useState({});
 
-  function handleSignup(event) {
+  async function handleSignup(event) {
     event.preventDefault();
 
     const form = new FormData(event.currentTarget);
@@ -17,6 +17,7 @@ export default function Signup({
     const email = form.get("email").trim().toLowerCase();
     const password = form.get("password");
     const confirmPassword = form.get("confirmPassword");
+
     const newErrors = {};
 
     if (!fullName) {
@@ -27,8 +28,6 @@ export default function Signup({
       newErrors.email = "Enter your university email.";
     } else if (!/^[^\s@]+@kfupm\.edu\.sa$/.test(email)) {
       newErrors.email = "Use your @kfupm.edu.sa email address.";
-    } else if (existingEmails.includes(email)) {
-      newErrors.email = "An account with this email already exists.";
     }
 
     if (!password) {
@@ -53,11 +52,35 @@ export default function Signup({
     const firstError = Object.keys(newErrors)[0];
 
     if (firstError) {
-      event.currentTarget.elements.namedItem(firstError).focus();
+      event.currentTarget.elements.namedItem(firstError)?.focus();
       return;
     }
 
-    onCreateAccount({ fullName, email });
+    try {
+      const response = await signup({
+        name: fullName,
+        email,
+        password,
+      });
+
+      onCreateAccount({
+        fullName,
+        email,
+        devCode: response?.data?.verification?.devCode,
+      });
+    } catch (error) {
+      if (error.code === "CONFLICT") {
+        setErrors({
+          email: "An account with this email already exists.",
+        });
+      } else {
+        setErrors({
+          form:
+            error.message ||
+            "Could not create your account. Please try again.",
+        });
+      }
+    }
   }
 
   return (
@@ -70,11 +93,13 @@ export default function Signup({
 
         <div className="intro-content">
           <p className="intro-label">JOIN YOUR CAMPUS COMMUNITY</p>
+
           <h1>
             Meaningful connections start
             <br />
             with something in common.
           </h1>
+
           <p className="intro-description">
             Find classmates, activity companions, and communities across KFUPM.
           </p>
@@ -96,6 +121,7 @@ export default function Signup({
           </button>
 
           <h2>Create your account</h2>
+
           <p className="login-description">
             Use your university email to get started.
           </p>
@@ -103,6 +129,7 @@ export default function Signup({
           <form onSubmit={handleSignup} noValidate>
             <div className="form-field">
               <label htmlFor="fullName">Full name</label>
+
               <input
                 id="fullName"
                 name="fullName"
@@ -110,9 +137,12 @@ export default function Signup({
                 placeholder="Enter your full name"
                 autoComplete="name"
                 aria-invalid={Boolean(errors.fullName)}
-                aria-describedby={errors.fullName ? "name-error" : undefined}
+                aria-describedby={
+                  errors.fullName ? "name-error" : undefined
+                }
                 required
               />
+
               {errors.fullName && (
                 <p id="name-error" className="field-error">
                   {errors.fullName}
@@ -122,6 +152,7 @@ export default function Signup({
 
             <div className="form-field">
               <label htmlFor="email">University email</label>
+
               <input
                 id="email"
                 name="email"
@@ -129,9 +160,12 @@ export default function Signup({
                 placeholder="name@kfupm.edu.sa"
                 autoComplete="email"
                 aria-invalid={Boolean(errors.email)}
-                aria-describedby={errors.email ? "email-error" : undefined}
+                aria-describedby={
+                  errors.email ? "email-error" : undefined
+                }
                 required
               />
+
               {errors.email && (
                 <p id="email-error" className="field-error">
                   {errors.email}
@@ -141,6 +175,7 @@ export default function Signup({
 
             <div className="form-field">
               <label htmlFor="password">Password</label>
+
               <input
                 id="password"
                 name="password"
@@ -155,6 +190,7 @@ export default function Signup({
                 }
                 required
               />
+
               {errors.password && (
                 <p id="password-error" className="field-error">
                   {errors.password}
@@ -163,7 +199,10 @@ export default function Signup({
             </div>
 
             <div className="form-field">
-              <label htmlFor="confirmPassword">Confirm password</label>
+              <label htmlFor="confirmPassword">
+                Confirm password
+              </label>
+
               <input
                 id="confirmPassword"
                 name="confirmPassword"
@@ -172,10 +211,13 @@ export default function Signup({
                 autoComplete="new-password"
                 aria-invalid={Boolean(errors.confirmPassword)}
                 aria-describedby={
-                  errors.confirmPassword ? "confirm-error" : undefined
+                  errors.confirmPassword
+                    ? "confirm-error"
+                    : undefined
                 }
                 required
               />
+
               {errors.confirmPassword && (
                 <p id="confirm-error" className="field-error">
                   {errors.confirmPassword}
@@ -187,8 +229,16 @@ export default function Signup({
               At least 8 characters, including a letter and number.
             </p>
 
+            {errors.form && (
+              <p className="field-error" role="alert">
+                {errors.form}
+              </p>
+            )}
 
-            <button type="submit" className="sign-in-button">
+            <button
+              type="submit"
+              className="sign-in-button"
+            >
               Create account
             </button>
           </form>

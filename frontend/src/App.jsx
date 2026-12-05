@@ -1,84 +1,186 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import VerifyEmail from "./pages/VerifyEmail";
-import ForgotPassword from "./pages/ForgotPassword";
-import ResetPassword from "./pages/ResetPassword";
 import ProfileSetup from "./pages/ProfileSetup";
 import Home from "./pages/Home";
 import ClubManagerHome from "./pages/ClubManagerHome";
 import AdminHome from "./pages/AdminHome";
 
-export default function App() {
-  const [page, setPage] = useState("login");
-  const [registration, setRegistration] = useState(null);
-  const [resetEmail, setResetEmail] = useState("");
-  const [profile, setProfile] = useState(null);
+import { clearToken, getToken } from "./services/api";
+import {
+  getCurrentUser,
+  login,
+  logout,
+} from "./services/authService";
 
-  const [accounts, setAccounts] = useState([
-    {
-      email: "ahmed@kfupm.edu.sa",
-      password: "Circle123!",
-      role: "student",
-      fullName: "Ahmed Al-Dossary",
-      major: "Software Engineering",
-      biography:
-        "Software engineering student interested in game development, user experience, and meeting people for campus activities.",
-      courses: ["SWE 363", "SWE 387"],
-      interests: ["Game development", "UX research"],
-      hobbies: "Football, board games, hiking",
-      activities: "Workshops, study sessions, hackathons",
-      clubs: ["Coding Club"],
-    },
-    {
-      email: "clubmanager@kfupm.edu.sa",
-      password: "Circle123!",
-      role: "club-manager",
-      fullName: "Sara Mansour",
-    },
-    {
-      email: "admin@kfupm.edu.sa",
-      password: "Circle123!",
-      role: "administrator",
-      fullName: "Noor Al-Salem",
-    },
-  ]);
-
-  function handleLogin(email, password) {
-    const account = accounts.find(
-      (account) =>
-        account.email === email && account.password === password
-    );
-
-    if (!account) {
-      return false;
-    }
-
-    if (account.role === "student") {
-      setProfile({
-        fullName: account.fullName,
-        major: account.major,
-        biography: account.biography,
-        courses: account.courses,
-        interests: account.interests,
-        hobbies: account.hobbies,
-        activities: account.activities,
-        clubs: account.clubs,
-      });
-      setPage("home");
-    } else {
-      setProfile(null);
-      setPage(account.role);
-    }
-
-    return true;
+function buildStudentProfile(user, profile) {
+  if (!profile) {
+    return null;
   }
 
-  function handleSignOut() {
-    setProfile(null);
-    setRegistration(null);
-    setResetEmail("");
-    setPage("login");
+  return {
+    fullName: user?.name || "",
+    major: profile.major || "",
+    biography: profile.bio || "",
+    courses: profile.courses || [],
+    interests: profile.interests || [],
+    hobbies: (profile.hobbies || []).join(", "),
+    activities: (profile.preferredActivities || []).join(", "),
+    clubs: [],
+  };
+}
+
+export default function App() {
+  const [page, setPage] = useState("loading");
+  const [registration, setRegistration] = useState(null);
+  const [user, setUser] = useState(null);
+  const [profile, setProfile] = useState(null);
+
+  useEffect(() => {
+    async function restoreSession() {
+      if (!getToken()) {
+        setPage("login");
+        return;
+      }
+
+      try {
+        const response = await getCurrentUser();
+
+        const currentUser = response?.data?.user;
+        const currentProfile = response?.data?.profile;
+
+        if (!currentUser) {
+          throw new Error("Could not load your account.");
+        }
+
+        setUser(currentUser);
+
+        if (currentUser.role === "student") {
+          if (currentProfile) {
+            setProfile(
+              buildStudentProfile(currentUser, currentProfile)
+            );
+            setPage("home");
+          } else {
+            setProfile(null);
+            setPage("profile-setup");
+          }
+
+          return;
+        }
+
+        if (currentUser.role === "manager") {
+          setProfile(null);
+          setPage("manager");
+          return;
+        }
+
+        if (currentUser.role === "admin") {
+          setProfile(null);
+          setPage("admin");
+          return;
+        }
+
+        throw new Error("This account has an unsupported role.");
+      } catch {
+        clearToken();
+        setUser(null);
+        setProfile(null);
+        setPage("login");
+      }
+    }
+
+    restoreSession();
+  }, []);
+
+  async function handleLogin(email, password) {
+    try {
+      const response = await login(email, password);
+
+      const currentUser = response?.data?.user;
+      const hasProfile = response?.data?.hasProfile;
+
+      if (!currentUser) {
+        return {
+          ok: false,
+          message: "Could not load your account.",
+        };
+      }
+
+      setUser(currentUser);
+      setRegistration(null);
+
+      if (currentUser.role === "student") {
+        if (!hasProfile) {
+          setProfile(null);
+          setPage("profile-setup");
+
+          return {
+            ok: true,
+          };
+        }
+
+        const currentResponse = await getCurrentUser();
+        const currentProfile = currentResponse?.data?.profile;
+
+        setProfile(
+          buildStudentProfile(currentUser, currentProfile)
+        );
+
+        setPage("home");
+
+        return {
+          ok: true,
+        };
+      }
+
+      if (currentUser.role === "manager") {
+        setProfile(null);
+        setPage("manager");
+
+        return {
+          ok: true,
+        };
+      }
+
+      if (currentUser.role === "admin") {
+        setProfile(null);
+        setPage("admin");
+
+        return {
+          ok: true,
+        };
+      }
+
+      clearToken();
+
+      return {
+        ok: false,
+        message: "This account has an unsupported role.",
+      };
+    } catch (error) {
+      if (error.code === "EMAIL_NOT_VERIFIED") {
+        setRegistration({
+          email,
+          fullName: "",
+          devCode: null,
+        });
+
+        setPage("verify");
+
+        return {
+          ok: true,
+        };
+      }
+
+      return {
+        ok: false,
+        message:
+          error.message ||
+          "Could not sign in. Please try again.",
+      };
+    }
   }
 
   function handleCreateAccount(details) {
@@ -86,41 +188,79 @@ export default function App() {
     setPage("verify");
   }
 
-  function handleOpenReset(email) {
-    setResetEmail(email.trim().toLowerCase());
-    setPage("reset-password");
-  }
+  function handleVerified(details) {
+    const verifiedUser = details?.user;
 
-  function handleResetPassword(password) {
-    const accountExists = accounts.some(
-      (account) => account.email === resetEmail
-    );
-
-    if (!accountExists) {
-      return false;
+    if (!verifiedUser) {
+      setPage("login");
+      return;
     }
 
-    setAccounts((currentAccounts) =>
-      currentAccounts.map((account) =>
-        account.email === resetEmail
-          ? { ...account, password }
-          : account
-      )
-    );
+    setUser(verifiedUser);
+    setRegistration(null);
 
-    return true;
+    if (verifiedUser.role === "student") {
+      setProfile(null);
+      setPage("profile-setup");
+      return;
+    }
+
+    if (verifiedUser.role === "manager") {
+      setPage("manager");
+      return;
+    }
+
+    if (verifiedUser.role === "admin") {
+      setPage("admin");
+      return;
+    }
+
+    clearToken();
+    setPage("login");
   }
 
-  function handleSaveProfile(details) {
-    setProfile(details);
+  function handleProfileComplete(savedProfile) {
+    setProfile(
+      buildStudentProfile(user, savedProfile)
+    );
+
     setPage("home");
+  }
+
+  async function handleSignOut() {
+    try {
+      await logout();
+    } catch {
+      clearToken();
+    } finally {
+      setUser(null);
+      setProfile(null);
+      setRegistration(null);
+      setPage("login");
+    }
+  }
+
+  if (page === "loading") {
+    return (
+      <main className="login-page">
+        <section className="login-form-panel">
+          <div className="login-form-content">
+            <p className="welcome-label">
+              KFUPM CIRCLE
+            </p>
+            <h2>Loading your account...</h2>
+          </div>
+        </section>
+      </main>
+    );
   }
 
   if (page === "verify") {
     return (
       <VerifyEmail
-        email={registration.email}
-        onVerified={() => setPage("profile-setup")}
+        email={registration?.email || ""}
+        initialDevCode={registration?.devCode || null}
+        onVerified={handleVerified}
       />
     );
   }
@@ -128,8 +268,12 @@ export default function App() {
   if (page === "profile-setup") {
     return (
       <ProfileSetup
-        fullName={registration.fullName}
-        onComplete={handleSaveProfile}
+        fullName={
+          user?.name ||
+          registration?.fullName ||
+          ""
+        }
+        onComplete={handleProfileComplete}
       />
     );
   }
@@ -140,18 +284,29 @@ export default function App() {
         profile={profile}
         onAccountAccess={handleSignOut}
         onProfileChange={(details) =>
-          setProfile((currentProfile) => ({ ...currentProfile, ...details }))
+          setProfile((currentProfile) => ({
+            ...currentProfile,
+            ...details,
+          }))
         }
       />
     );
   }
 
-  if (page === "club-manager") {
-    return <ClubManagerHome onSignOut={handleSignOut} />;
+  if (page === "manager") {
+    return (
+      <ClubManagerHome
+        onSignOut={handleSignOut}
+      />
+    );
   }
 
-  if (page === "administrator") {
-    return <AdminHome onSignOut={handleSignOut} />;
+  if (page === "admin") {
+    return (
+      <AdminHome
+        onSignOut={handleSignOut}
+      />
+    );
   }
 
   if (page === "signup") {
@@ -159,25 +314,6 @@ export default function App() {
       <Signup
         onBackToLogin={() => setPage("login")}
         onCreateAccount={handleCreateAccount}
-        existingEmails={accounts.map((account) => account.email)}
-      />
-    );
-  }
-
-  if (page === "forgot-password") {
-    return (
-      <ForgotPassword
-        onBackToLogin={() => setPage("login")}
-        onOpenReset={handleOpenReset}
-      />
-    );
-  }
-
-  if (page === "reset-password") {
-    return (
-      <ResetPassword
-        onResetPassword={handleResetPassword}
-        onBackToLogin={() => setPage("login")}
       />
     );
   }
@@ -186,7 +322,6 @@ export default function App() {
     <Login
       onLogin={handleLogin}
       onCreateAccount={() => setPage("signup")}
-      onForgotPassword={() => setPage("forgot-password")}
     />
   );
 }
