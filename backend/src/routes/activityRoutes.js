@@ -15,6 +15,7 @@ router.get('/:id', validate(activityIdRules), activities.getActivity);
 router.put('/:id', validate(updateActivityRules), requireActivityManager(), activities.editActivity);
 router.patch('/:id/cancel', validate(activityIdRules), requireActivityManager(), activities.cancelOneActivity);
 router.post('/:id/interest', requireRole('student'), validate(activityIdRules), activities.markInterest);
+router.get('/:id/interested', validate(activityIdRules), activities.listInterested);
 
 // Companion matching
 router.get('/:id/companions', requireRole('student'), validate(activityIdRules), activities.listCompanions);
