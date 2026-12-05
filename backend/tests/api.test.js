@@ -56,19 +56,30 @@ async function api(method, path, { token, body, raw } = {}) {
   return { status: response.status, body: await response.json() };
 }
 
-function expectError(res, status, code) {
+// Error format: { success: false, message } (+ errors for validation)
+function expectError(res, status, message) {
   assert.equal(res.status, status, JSON.stringify(res.body));
   assert.equal(res.body.success, false);
-  if (code) assert.equal(res.body.error.code, code);
+  assert.equal(typeof res.body.message, 'string');
+  if (message) assert.match(res.body.message, message);
+  const allowed = res.body.errors ? ['success', 'message', 'errors'] : ['success', 'message'];
+  assert.deepEqual(Object.keys(res.body), allowed);
+}
+
+// Validation format: { success: false, message: 'Invalid input', errors: { field: message } }
+function expectInvalid(res, fields) {
+  expectError(res, 400, /^Invalid input$/);
+  assert.equal(typeof res.body.errors, 'object');
+  if (fields) assert.deepEqual(Object.keys(res.body.errors).sort(), [...fields].sort());
+  for (const message of Object.values(res.body.errors)) assert.equal(typeof message, 'string');
 }
 
 function expectOk(res, status = 200) {
   assert.equal(res.status, status, JSON.stringify(res.body));
   assert.equal(res.body.success, true);
+  assert.ok('data' in res.body);
   return res.body.data;
 }
-
-const fields = (res) => res.body.error.details.map((d) => d.field);
 
 async function addAccount(name, email, role = 'student', extra = {}) {
   const user = await insert(models.User, {
@@ -78,6 +89,7 @@ async function addAccount(name, email, role = 'student', extra = {}) {
 }
 
 const inAWeek = () => new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
+const MISSING = '64b000000000000000000000';
 
 // Shared accounts for the resource tests
 let admin; let manager; let otherManager; let sara; let omar; let lina;
@@ -103,23 +115,31 @@ before(async () => {
   await insert(models.Profile, { userId: lina.user._id, major: 'Software Engineering', courses: ['ICS 343'], interests: ['Chess'] });
 });
 
-// ---------------------------------------------------------------- general
+// ---------------------------------------------------------------- response format (Task 3)
 
-test('health check and unknown routes', async () => {
-  expectOk(await api('GET', '/health'));
-  expectError(await api('GET', '/nope'), 404, 'NOT_FOUND');
-  expectError(await api('POST', '/auth/login', { raw: '{bad json' }), 400, 'BAD_REQUEST');
+test('response format', async () => {
+  const health = await api('GET', '/health');
+  expectOk(health);
+  assert.deepEqual(Object.keys(health.body), ['success', 'message', 'data']);
+
+  // lists: { success, data: [] }
+  const list = await api('GET', '/categories');
+  expectOk(list);
+  assert.deepEqual(Object.keys(list.body), ['success', 'data']);
+  assert.ok(Array.isArray(list.body.data));
+
+  expectError(await api('GET', '/nope'), 404, /not found/);
+  expectError(await api('POST', '/auth/login', { raw: '{bad json' }), 400, /JSON/);
 });
 
 // ---------------------------------------------------------------- auth (44-49)
 
 test('signup validates input and rejects duplicates', async () => {
   const bad = await api('POST', '/auth/signup', { body: { name: 'A', email: 'x@gmail.com', password: 'short' } });
-  expectError(bad, 400, 'VALIDATION_ERROR');
-  assert.deepEqual(fields(bad).sort(), ['email', 'name', 'password']);
+  expectInvalid(bad, ['email', 'name', 'password']);
+  assert.match(bad.body.errors.email, /KFUPM/);
 
-  const noNumber = await api('POST', '/auth/signup', { body: { name: 'Ali', email: 'ali@kfupm.edu.sa', password: 'onlyletters' } });
-  expectError(noNumber, 400, 'VALIDATION_ERROR');
+  expectInvalid(await api('POST', '/auth/signup', { body: { name: 'Ali', email: 'ali@kfupm.edu.sa', password: 'onlyletters' } }), ['password']);
 
   const created = expectOk(await api('POST', '/auth/signup', {
     body: { name: 'Ali Hassan', email: 'Ali@KFUPM.edu.sa', password: 'Secret123' },
@@ -135,46 +155,46 @@ test('signup validates input and rejects duplicates', async () => {
 
   expectError(await api('POST', '/auth/signup', {
     body: { name: 'Ali Again', email: 'ali@kfupm.edu.sa', password: 'Secret123' },
-  }), 409, 'CONFLICT');
+  }), 409, /already registered/);
 });
 
-test('email verification, login, me, and logout', async () => {
+test('verify, login, me, and logout', async () => {
   const signup = expectOk(await api('POST', '/auth/signup', {
     body: { name: 'Noura Faisal', email: 'noura@kfupm.edu.sa', password: 'Secret123' },
   }), 201);
 
   // cannot sign in before verifying
-  expectError(await api('POST', '/auth/login', { body: { email: 'noura@kfupm.edu.sa', password: 'Secret123' } }), 403, 'EMAIL_NOT_VERIFIED');
+  expectError(await api('POST', '/auth/login', { body: { email: 'noura@kfupm.edu.sa', password: 'Secret123' } }), 403, /Verify your email/);
 
   // wrong and malformed codes
   const wrongCode = signup.verification.devCode === '000000' ? '111111' : '000000';
-  expectError(await api('POST', '/auth/verify-email', { body: { email: 'noura@kfupm.edu.sa', code: wrongCode } }), 400, 'INVALID_CODE');
-  expectError(await api('POST', '/auth/verify-email', { body: { email: 'noura@kfupm.edu.sa', code: '12ab' } }), 400, 'VALIDATION_ERROR');
-  expectError(await api('POST', '/auth/verify-email', { body: { email: 'nobody@kfupm.edu.sa', code: '123456' } }), 400, 'INVALID_CODE');
+  expectError(await api('POST', '/auth/verify', { body: { email: 'noura@kfupm.edu.sa', code: wrongCode } }), 400, /not correct/);
+  expectInvalid(await api('POST', '/auth/verify', { body: { email: 'noura@kfupm.edu.sa', code: '12ab' } }), ['code']);
+  expectError(await api('POST', '/auth/verify', { body: { email: 'nobody@kfupm.edu.sa', code: '123456' } }), 400);
 
   // expired code
   const record = [...store.get('User').values()].find((u) => u.email === 'noura@kfupm.edu.sa');
   record.verificationExpiresAt = new Date(Date.now() - 1000);
-  expectError(await api('POST', '/auth/verify-email', { body: { email: 'noura@kfupm.edu.sa', code: signup.verification.devCode } }), 400, 'CODE_EXPIRED');
+  expectError(await api('POST', '/auth/verify', { body: { email: 'noura@kfupm.edu.sa', code: signup.verification.devCode } }), 400, /expired/);
 
   // resend gives a new code; unknown emails get the same reply without a code
   const resent = expectOk(await api('POST', '/auth/resend-code', { body: { email: 'noura@kfupm.edu.sa' } }));
   assert.match(resent.verification.devCode, /^[0-9]{6}$/);
   assert.equal(expectOk(await api('POST', '/auth/resend-code', { body: { email: 'nobody@kfupm.edu.sa' } })), null);
 
-  const verified = expectOk(await api('POST', '/auth/verify-email', {
+  const verified = expectOk(await api('POST', '/auth/verify', {
     body: { email: 'noura@kfupm.edu.sa', code: resent.verification.devCode },
   }));
   assert.equal(verified.user.isVerified, true);
   assert.ok(verified.token);
-  expectError(await api('POST', '/auth/verify-email', {
+  expectError(await api('POST', '/auth/verify', {
     body: { email: 'noura@kfupm.edu.sa', code: resent.verification.devCode },
-  }), 409, 'CONFLICT');
+  }), 409, /already verified/);
 
   // login
-  expectError(await api('POST', '/auth/login', { body: { email: 'noura@kfupm.edu.sa', password: 'Wrong1234' } }), 401, 'INVALID_CREDENTIALS');
-  expectError(await api('POST', '/auth/login', { body: { email: 'ghost@kfupm.edu.sa', password: 'Secret123' } }), 401, 'INVALID_CREDENTIALS');
-  expectError(await api('POST', '/auth/login', { body: { email: 'noura@kfupm.edu.sa' } }), 400, 'VALIDATION_ERROR');
+  expectError(await api('POST', '/auth/login', { body: { email: 'noura@kfupm.edu.sa', password: 'Wrong1234' } }), 401, /not correct/);
+  expectError(await api('POST', '/auth/login', { body: { email: 'ghost@kfupm.edu.sa', password: 'Secret123' } }), 401);
+  expectInvalid(await api('POST', '/auth/login', { body: { email: 'noura@kfupm.edu.sa' } }), ['password']);
   const login = expectOk(await api('POST', '/auth/login', { body: { email: 'NOURA@kfupm.edu.sa', password: 'Secret123' } }));
   assert.equal(login.hasProfile, false);
 
@@ -184,21 +204,50 @@ test('email verification, login, me, and logout', async () => {
 
   // logout revokes this token only
   expectOk(await api('POST', '/auth/logout', { token: login.token }));
-  expectError(await api('GET', '/auth/me', { token: login.token }), 401, 'UNAUTHORIZED');
+  expectError(await api('GET', '/auth/me', { token: login.token }), 401, /signed out/);
   expectOk(await api('GET', '/auth/me', { token: verified.token }));
 });
 
+test('forgot and reset password', async () => {
+  const user = await addAccount('Reset Me', 'reset@kfupm.edu.sa');
+
+  // same reply for unknown emails, without a token
+  const unknown = await api('POST', '/auth/forgot-password', { body: { email: 'ghost@kfupm.edu.sa' } });
+  expectOk(unknown);
+  assert.equal(unknown.body.data, null);
+
+  const forgot = await api('POST', '/auth/forgot-password', { body: { email: 'reset@kfupm.edu.sa' } });
+  assert.equal(forgot.body.message, unknown.body.message);
+  const token = expectOk(forgot).devToken;
+  assert.match(token, /^[0-9a-f]{64}$/);
+
+  const wrong = 'a'.repeat(64);
+  expectError(await api('POST', '/auth/reset-password', { body: { email: 'reset@kfupm.edu.sa', token: wrong, password: 'NewPass123' } }), 400, /not valid/);
+  expectInvalid(await api('POST', '/auth/reset-password', { body: { email: 'reset@kfupm.edu.sa', token, password: 'weak' } }), ['password']);
+  expectInvalid(await api('POST', '/auth/reset-password', { body: { email: 'reset@kfupm.edu.sa', token: 'short', password: 'NewPass123' } }), ['token']);
+
+  expectOk(await api('POST', '/auth/reset-password', { body: { email: 'reset@kfupm.edu.sa', token, password: 'NewPass123' } }));
+  expectError(await api('POST', '/auth/login', { body: { email: 'reset@kfupm.edu.sa', password: 'Password123' } }), 401);
+  expectOk(await api('POST', '/auth/login', { body: { email: 'reset@kfupm.edu.sa', password: 'NewPass123' } }));
+
+  // a link works only once
+  expectError(await api('POST', '/auth/reset-password', { body: { email: 'reset@kfupm.edu.sa', token, password: 'Another123' } }), 400);
+
+  // expired link
+  const again = expectOk(await api('POST', '/auth/forgot-password', { body: { email: 'reset@kfupm.edu.sa' } })).devToken;
+  store.get('User').get(user.id).passwordResetExpiresAt = new Date(Date.now() - 1000);
+  expectError(await api('POST', '/auth/reset-password', { body: { email: 'reset@kfupm.edu.sa', token: again, password: 'Another123' } }), 400, /expired/);
+});
+
 test('authentication failures', async () => {
-  expectError(await api('GET', '/auth/me'), 401, 'UNAUTHORIZED');
-  expectError(await api('GET', '/auth/me', { token: 'not-a-token' }), 401, 'UNAUTHORIZED');
+  expectError(await api('GET', '/auth/me'), 401, /sign in/);
+  expectError(await api('GET', '/auth/me', { token: 'not-a-token' }), 401);
 
   const forged = jwt.sign({ sub: sara.id, role: 'admin' }, 'wrong-secret', { jwtid: 'x' });
-  expectError(await api('GET', '/admin/users', { token: forged }), 401, 'UNAUTHORIZED');
+  expectError(await api('GET', '/admin/students', { token: forged }), 401);
 
   const expired = jwt.sign({ sub: sara.id, role: 'student' }, 'test-secret', { expiresIn: -10, jwtid: 'y' });
-  const res = await api('GET', '/auth/me', { token: expired });
-  expectError(res, 401, 'UNAUTHORIZED');
-  assert.match(res.body.message, /expired/);
+  expectError(await api('GET', '/auth/me', { token: expired }), 401, /expired/);
 
   // disabled seed accounts cannot sign in
   await insert(models.User, { name: 'Seed', email: 'seed@example.com', passwordHash: 'disabled-demo-account', isVerified: true });
@@ -212,57 +261,56 @@ test('authentication failures', async () => {
 
 test('suspended accounts are blocked', async () => {
   const user = await addAccount('Suspended', 'suspended@kfupm.edu.sa');
-  expectOk(await api('PATCH', `/admin/users/${user.id}/status`, { token: admin.token, body: { status: 'suspended' } }));
-  expectError(await api('GET', '/auth/me', { token: user.token }), 403, 'ACCOUNT_SUSPENDED');
-  expectError(await api('POST', '/auth/login', { body: { email: 'suspended@kfupm.edu.sa', password: 'Password123' } }), 403, 'ACCOUNT_SUSPENDED');
-  expectOk(await api('PATCH', `/admin/users/${user.id}/status`, { token: admin.token, body: { status: 'active' } }));
+  expectOk(await api('PUT', `/admin/students/${user.id}`, { token: admin.token, body: { accountStatus: 'suspended' } }));
+  expectError(await api('GET', '/auth/me', { token: user.token }), 403, /suspended/);
+  expectError(await api('POST', '/auth/login', { body: { email: 'suspended@kfupm.edu.sa', password: 'Password123' } }), 403, /suspended/);
+  expectOk(await api('PUT', `/admin/students/${user.id}`, { token: admin.token, body: { accountStatus: 'active' } }));
   expectOk(await api('GET', '/auth/me', { token: user.token }));
 });
 
 // ---------------------------------------------------------------- authorization (50-52)
 
 test('role checks', async () => {
-  expectError(await api('GET', '/admin/reports', { token: sara.token }), 403, 'FORBIDDEN');
-  expectError(await api('GET', '/admin/reports', { token: manager.token }), 403, 'FORBIDDEN');
-  expectError(await api('POST', '/categories', { token: sara.token, body: { type: 'major', name: 'X' } }), 403, 'FORBIDDEN');
-  expectError(await api('GET', '/profile', { token: manager.token }), 403, 'FORBIDDEN');
-  expectError(await api('GET', '/connections', { token: admin.token }), 403, 'FORBIDDEN');
-  expectError(await api('POST', '/clubs', {
+  expectError(await api('GET', '/admin/reports', { token: sara.token }), 403);
+  expectError(await api('GET', '/admin/reports', { token: manager.token }), 403);
+  expectError(await api('POST', '/admin/categories', { token: sara.token, body: { type: 'major', name: 'X' } }), 403);
+  expectError(await api('GET', '/profile', { token: manager.token }), 403);
+  expectError(await api('GET', '/connections', { token: admin.token }), 403);
+  expectError(await api('POST', '/clubs/proposals', {
     token: manager.token, body: { name: 'New', description: 'Some description', contactEmail: 'a@kfupm.edu.sa' },
-  }), 403, 'FORBIDDEN');
+  }), 403);
 });
 
 test('club ownership checks', async () => {
   const path = `/clubs/${club._id}`;
-  expectOk(await api('PATCH', path, { token: manager.token, body: { description: 'Updated by its manager' } }));
-  expectOk(await api('PATCH', path, { token: admin.token, body: { description: 'Updated by an admin' } }));
-  expectError(await api('PATCH', path, { token: otherManager.token, body: { description: 'Not my club at all' } }), 403);
-  expectError(await api('PATCH', path, { token: sara.token, body: { description: 'Students cannot edit' } }), 403);
-  expectError(await api('GET', `${path}/requests`, { token: otherManager.token }), 403);
-  expectError(await api('PATCH', '/clubs/64b000000000000000000000', { token: manager.token, body: { name: 'Ghost' } }), 404);
+  expectOk(await api('PUT', path, { token: manager.token, body: { description: 'Updated by its manager' } }));
+  expectOk(await api('PUT', path, { token: admin.token, body: { description: 'Updated by an admin' } }));
+  expectError(await api('PUT', path, { token: otherManager.token, body: { description: 'Not my club at all' } }), 403);
+  expectError(await api('PUT', path, { token: sara.token, body: { description: 'Students cannot edit' } }), 403);
+  expectError(await api('GET', `${path}/membership-requests`, { token: otherManager.token }), 403);
+  expectError(await api('PUT', `/clubs/${MISSING}`, { token: manager.token, body: { name: 'Ghost' } }), 404);
 });
 
 // ---------------------------------------------------------------- profiles and students (53)
 
 test('profile routes', async () => {
-  expectError(await api('GET', '/profile', { token: sara.token }), 404, 'NOT_FOUND');
-  expectError(await api('PATCH', '/profile', { token: sara.token, body: { bio: 'hi' } }), 404);
+  expectError(await api('GET', '/profile', { token: sara.token }), 404);
 
-  const bad = await api('POST', '/profile', { token: sara.token, body: { courses: 'SWE 363', bio: 5 } });
-  expectError(bad, 400, 'VALIDATION_ERROR');
-  assert.deepEqual(fields(bad).sort(), ['bio', 'courses', 'major']);
+  expectInvalid(await api('PUT', '/profile', { token: sara.token, body: { courses: 'SWE 363', bio: 5 } }), ['bio', 'courses']);
+  expectInvalid(await api('PUT', '/profile', { token: sara.token, body: { bio: 'No major yet' } }), ['major']);
 
-  const created = expectOk(await api('POST', '/profile', {
+  const created = await api('PUT', '/profile', {
     token: sara.token,
     body: { major: 'Computer Science', courses: ['SWE 363', ' ICS 343 '], interests: ['AI', 'Chess'], hobbies: ['Reading'] },
-  }), 201);
-  assert.deepEqual(created.courses, ['SWE 363', 'ICS 343']);
+  });
+  assert.equal(created.body.message, 'Profile created successfully');
+  assert.deepEqual(expectOk(created, 201).courses, ['SWE 363', 'ICS 343']);
 
-  expectError(await api('POST', '/profile', { token: sara.token, body: { major: 'Physics' } }), 409, 'CONFLICT');
-
-  const updated = expectOk(await api('PATCH', '/profile', { token: sara.token, body: { bio: 'Third year CS student' } }));
-  assert.equal(updated.bio, 'Third year CS student');
-  assert.equal(updated.major, 'Computer Science', 'fields not sent stay the same');
+  const updated = await api('PUT', '/profile', { token: sara.token, body: { bio: 'Third year CS student' } });
+  assert.equal(updated.body.message, 'Profile updated successfully');
+  const profile = expectOk(updated);
+  assert.equal(profile.bio, 'Third year CS student');
+  assert.equal(profile.major, 'Computer Science', 'fields not sent stay the same');
 
   expectOk(await api('GET', '/profile', { token: sara.token }));
   assert.equal(expectOk(await api('GET', '/auth/me', { token: sara.token })).profile.major, 'Computer Science');
@@ -284,36 +332,37 @@ test('student search, recommendations, and profiles', async () => {
 
   const profile = expectOk(await api('GET', `/students/${omar.id}`, { token: sara.token }));
   assert.equal(profile.profile.major, 'Computer Science');
-  expectError(await api('GET', '/students/abc', { token: sara.token }), 400, 'VALIDATION_ERROR');
+  expectInvalid(await api('GET', '/students/abc', { token: sara.token }), ['id']);
   expectError(await api('GET', `/students/${manager.id}`, { token: sara.token }), 404);
 });
 
 // ---------------------------------------------------------------- categories (54)
 
 test('category routes', async () => {
-  const added = expectOk(await api('POST', '/categories', { token: admin.token, body: { type: 'course', name: 'SWE 363' } }), 201);
-  expectError(await api('POST', '/categories', { token: admin.token, body: { type: 'course', name: 'SWE 363' } }), 409, 'CONFLICT');
-  expectError(await api('POST', '/categories', { token: admin.token, body: { type: 'colour', name: 'Red' } }), 400, 'VALIDATION_ERROR');
-  await api('POST', '/categories', { token: admin.token, body: { type: 'major', name: 'Computer Science' } });
+  const added = expectOk(await api('POST', '/admin/categories', { token: admin.token, body: { type: 'course', name: 'SWE 363' } }), 201);
+  expectError(await api('POST', '/admin/categories', { token: admin.token, body: { type: 'course', name: 'SWE 363' } }), 409);
+  expectInvalid(await api('POST', '/admin/categories', { token: admin.token, body: { type: 'colour', name: 'Red' } }), ['type']);
+  await api('POST', '/admin/categories', { token: admin.token, body: { type: 'major', name: 'Computer Science' } });
 
   const courses = expectOk(await api('GET', '/categories?type=course'));
   assert.deepEqual(courses.map((c) => c.name), ['SWE 363']);
-  expectError(await api('GET', '/categories?type=colour'), 400);
+  expectInvalid(await api('GET', '/categories?type=colour'), ['type']);
 
-  const renamed = expectOk(await api('PATCH', `/categories/${added.id}`, { token: admin.token, body: { name: 'SWE 363 Web' } }));
+  const renamed = expectOk(await api('PUT', `/admin/categories/${added.id}`, { token: admin.token, body: { name: 'SWE 363 Web' } }));
   assert.equal(renamed.name, 'SWE 363 Web');
-  expectOk(await api('DELETE', `/categories/${added.id}`, { token: admin.token }));
-  expectError(await api('DELETE', `/categories/${added.id}`, { token: admin.token }), 404);
+  expectOk(await api('DELETE', `/admin/categories/${added.id}`, { token: admin.token }));
+  expectError(await api('DELETE', `/admin/categories/${added.id}`, { token: admin.token }), 404);
 });
 
 // ---------------------------------------------------------------- clubs, memberships, announcements (55)
 
 test('club proposals and approval', async () => {
-  const bad = await api('POST', '/clubs', { token: sara.token, body: { name: 'AB', description: 'short', contactEmail: 'nope' } });
-  expectError(bad, 400, 'VALIDATION_ERROR');
-  assert.deepEqual(fields(bad).sort(), ['contactEmail', 'description', 'name']);
+  expectInvalid(
+    await api('POST', '/clubs/proposals', { token: sara.token, body: { name: 'AB', description: 'short', contactEmail: 'nope' } }),
+    ['contactEmail', 'description', 'name'],
+  );
 
-  const proposal = expectOk(await api('POST', '/clubs', {
+  const proposal = expectOk(await api('POST', '/clubs/proposals', {
     token: sara.token,
     body: { name: 'Robotics Club', description: 'Building robots together', interests: ['Robotics'], contactEmail: 'robotics@kfupm.edu.sa' },
   }), 201);
@@ -324,11 +373,11 @@ test('club proposals and approval', async () => {
   expectOk(await api('GET', `/clubs/${proposal.id}`, { token: sara.token }));
   assert.ok(!expectOk(await api('GET', '/clubs', { token: omar.token })).some((c) => c.id === proposal.id));
 
-  const pending = expectOk(await api('GET', '/admin/clubs/pending', { token: admin.token }));
+  const pending = expectOk(await api('GET', '/admin/club-proposals', { token: admin.token }));
   assert.ok(pending.some((c) => c.id === proposal.id));
-  expectOk(await api('PATCH', `/admin/clubs/${proposal.id}/approve`, { token: admin.token }));
-  expectError(await api('PATCH', `/admin/clubs/${proposal.id}/reject`, { token: admin.token }), 409, 'CONFLICT');
-  expectError(await api('PATCH', '/admin/clubs/64b000000000000000000000/approve', { token: admin.token }), 404);
+  expectOk(await api('PATCH', `/admin/club-proposals/${proposal.id}/approve`, { token: admin.token }));
+  expectError(await api('PATCH', `/admin/club-proposals/${proposal.id}/reject`, { token: admin.token }), 409);
+  expectError(await api('PATCH', `/admin/club-proposals/${MISSING}/approve`, { token: admin.token }), 404);
 
   const search = expectOk(await api('GET', '/clubs?search=robot', { token: omar.token }));
   assert.deepEqual(search.map((c) => c.name), ['Robotics Club']);
@@ -337,22 +386,22 @@ test('club proposals and approval', async () => {
 test('memberships and announcements', async () => {
   const path = `/clubs/${club._id}`;
   const request = expectOk(await api('POST', `${path}/membership`, { token: omar.token }), 201);
-  expectError(await api('POST', `${path}/membership`, { token: omar.token }), 409, 'CONFLICT');
-  expectError(await api('POST', '/clubs/64b000000000000000000000/membership', { token: omar.token }), 404);
+  expectError(await api('POST', `${path}/membership`, { token: omar.token }), 409);
+  expectError(await api('POST', `/clubs/${MISSING}/membership`, { token: omar.token }), 404);
 
-  const requests = expectOk(await api('GET', `${path}/requests`, { token: manager.token }));
+  const requests = expectOk(await api('GET', `${path}/membership-requests`, { token: manager.token }));
   assert.equal(requests[0].user.name, 'Omar Khalid');
 
-  expectError(await api('PATCH', `${path}/requests/${request.id}/approve`, { token: otherManager.token }), 403);
-  const approved = expectOk(await api('PATCH', `${path}/requests/${request.id}/approve`, { token: manager.token }));
+  expectError(await api('PATCH', `${path}/membership-requests/${request.id}/approve`, { token: otherManager.token }), 403);
+  const approved = expectOk(await api('PATCH', `${path}/membership-requests/${request.id}/approve`, { token: manager.token }));
   assert.equal(approved.status, 'approved');
-  expectError(await api('PATCH', `${path}/requests/${request.id}/reject`, { token: manager.token }), 404);
+  expectError(await api('PATCH', `${path}/membership-requests/${request.id}/reject`, { token: manager.token }), 404);
 
   const members = expectOk(await api('GET', `${path}/members`, { token: sara.token }));
   assert.deepEqual(members.map((m) => m.user.name), ['Omar Khalid']);
 
   expectError(await api('POST', `${path}/announcements`, { token: sara.token, body: { title: 'Hello', message: 'Hi' } }), 403);
-  expectError(await api('POST', `${path}/announcements`, { token: manager.token, body: { title: 'Hi' } }), 400, 'VALIDATION_ERROR');
+  expectInvalid(await api('POST', `${path}/announcements`, { token: manager.token, body: { title: 'Hi' } }), ['message', 'title']);
   const announcement = expectOk(await api('POST', `${path}/announcements`, {
     token: manager.token, body: { title: 'Kickoff meeting', message: 'See you on Sunday' },
   }), 201);
@@ -360,64 +409,74 @@ test('memberships and announcements', async () => {
   assert.equal(expectOk(await api('GET', `${path}/announcements`, { token: sara.token })).length, 1);
 });
 
-// ---------------------------------------------------------------- activities (56)
+// ---------------------------------------------------------------- activities and companions (56)
 
 test('activity routes', async () => {
-  const body = { clubId: club._id.toString(), title: 'Hackathon', description: 'A weekend of building', dateTime: inAWeek(), location: 'Building 22' };
+  const create = `/clubs/${club._id}/activities`;
+  const body = { title: 'Hackathon', description: 'A weekend of building', dateTime: inAWeek(), location: 'Building 22' };
 
-  expectError(await api('POST', '/activities', { token: sara.token, body }), 403);
-  expectError(await api('POST', '/activities', { token: otherManager.token, body }), 403);
-  const past = await api('POST', '/activities', { token: manager.token, body: { ...body, dateTime: '2020-01-01T10:00:00Z' } });
-  expectError(past, 400, 'VALIDATION_ERROR');
-  assert.deepEqual(fields(past), ['dateTime']);
+  expectError(await api('POST', create, { token: sara.token, body }), 403);
+  expectError(await api('POST', create, { token: otherManager.token, body }), 403);
+  expectInvalid(await api('POST', create, { token: manager.token, body: { ...body, dateTime: '2020-01-01T10:00:00Z' } }), ['dateTime']);
 
-  const activity = expectOk(await api('POST', '/activities', { token: manager.token, body }), 201);
+  const activity = expectOk(await api('POST', create, { token: manager.token, body }), 201);
   assert.equal(activity.status, 'active');
+  assert.equal(activity.clubId, club._id.toString());
   const path = `/activities/${activity.id}`;
 
   assert.ok(expectOk(await api('GET', '/activities', { token: sara.token })).some((a) => a.id === activity.id));
   expectOk(await api('GET', path, { token: sara.token }));
-  expectError(await api('GET', '/activities/64b000000000000000000000', { token: sara.token }), 404);
+  expectError(await api('GET', `/activities/${MISSING}`, { token: sara.token }), 404);
 
-  expectError(await api('PATCH', path, { token: otherManager.token, body: { title: 'Renamed' } }), 403);
-  assert.equal(expectOk(await api('PATCH', path, { token: manager.token, body: { location: 'Building 59' } })).location, 'Building 59');
+  expectError(await api('PUT', path, { token: otherManager.token, body: { title: 'Renamed' } }), 403);
+  assert.equal(expectOk(await api('PUT', path, { token: manager.token, body: { location: 'Building 59' } })).location, 'Building 59');
 
   // interest is safe to repeat
   expectOk(await api('POST', `${path}/interest`, { token: sara.token }));
   expectOk(await api('POST', `${path}/interest`, { token: sara.token }));
   expectOk(await api('POST', `${path}/interest`, { token: omar.token }));
   expectError(await api('POST', `${path}/interest`, { token: manager.token }), 403);
-  assert.equal(expectOk(await api('GET', `${path}/interested`, { token: manager.token })).length, 2);
   assert.deepEqual(expectOk(await api('GET', `${path}/companions`, { token: sara.token })).map((s) => s.name), ['Omar Khalid']);
+
+  // companion invitations
+  expectError(await api('POST', `${path}/companions/${omar.id}/invite`, { token: lina.token }), 400, /interest/);
+  expectError(await api('POST', `${path}/companions/${lina.id}/invite`, { token: sara.token }), 404, /not going/);
+  const invite = expectOk(await api('POST', `${path}/companions/${omar.id}/invite`, { token: sara.token }), 201);
+  assert.equal(invite.type, 'companion');
+  assert.equal(invite.title, 'Join me at Hackathon');
+  assert.equal(invite.location, 'Building 59');
+  assert.equal(invite.sender.name, 'Sara Ahmed');
+  expectError(await api('POST', `${path}/companions/${omar.id}/invite`, { token: sara.token }), 409);
+  assert.ok(expectOk(await api('GET', '/invitations', { token: omar.token })).some((i) => i.id === invite.id));
 
   expectOk(await api('PATCH', `${path}/cancel`, { token: manager.token }));
   expectError(await api('PATCH', `${path}/cancel`, { token: manager.token }), 409);
-  expectError(await api('PATCH', path, { token: manager.token, body: { title: 'Too late' } }), 409);
+  expectError(await api('PUT', path, { token: manager.token, body: { title: 'Too late' } }), 409);
   expectError(await api('POST', `${path}/interest`, { token: lina.token }), 404);
 });
 
 // ---------------------------------------------------------------- connections and messages (57, 58)
 
 test('connections and messages', async () => {
-  expectError(await api('POST', '/connections', { token: sara.token, body: { receiverId: sara.id } }), 400);
-  expectError(await api('POST', '/connections', { token: sara.token, body: { receiverId: 'abc' } }), 400, 'VALIDATION_ERROR');
-  expectError(await api('POST', '/connections', { token: sara.token, body: { receiverId: '64b000000000000000000000' } }), 404);
+  expectError(await api('POST', `/connections/${sara.id}`, { token: sara.token }), 400);
+  expectInvalid(await api('POST', '/connections/abc', { token: sara.token }), ['studentId']);
+  expectError(await api('POST', `/connections/${MISSING}`, { token: sara.token }), 404);
 
-  const sent = expectOk(await api('POST', '/connections', { token: sara.token, body: { receiverId: lina.id } }), 201);
+  const sent = expectOk(await api('POST', `/connections/${lina.id}`, { token: sara.token }), 201);
   assert.equal(sent.direction, 'outgoing');
   assert.equal(sent.student.name, 'Lina Saad');
-  expectError(await api('POST', '/connections', { token: lina.token, body: { receiverId: sara.id } }), 409, 'CONFLICT');
+  expectError(await api('POST', `/connections/${sara.id}`, { token: lina.token }), 409);
 
   // messages need an accepted connection
   expectError(await api('POST', `/messages/${lina.id}`, { token: sara.token, body: { content: 'Hi' } }), 403);
 
   const incoming = expectOk(await api('GET', '/connections/requests', { token: lina.token }));
   assert.equal(incoming[0].student.name, 'Sara Ahmed');
-  expectError(await api('PATCH', `/connections/${sent.id}/accept`, { token: sara.token }), 404, 'NOT_FOUND');
+  expectError(await api('PATCH', `/connections/${sent.id}/accept`, { token: sara.token }), 404);
   expectOk(await api('PATCH', `/connections/${sent.id}/accept`, { token: lina.token }));
   assert.equal(expectOk(await api('GET', '/connections', { token: sara.token }))[0].student.name, 'Lina Saad');
 
-  expectError(await api('POST', `/messages/${lina.id}`, { token: sara.token, body: { content: '   ' } }), 400, 'VALIDATION_ERROR');
+  expectInvalid(await api('POST', `/messages/${lina.id}`, { token: sara.token, body: { content: '   ' } }), ['content']);
   expectOk(await api('POST', `/messages/${lina.id}`, { token: sara.token, body: { content: 'Study session tonight?' } }), 201);
   expectOk(await api('POST', `/messages/${sara.id}`, { token: lina.token, body: { content: 'Sure!' } }), 201);
   const thread = expectOk(await api('GET', `/messages/${lina.id}`, { token: sara.token }));
@@ -428,8 +487,8 @@ test('connections and messages', async () => {
 // ---------------------------------------------------------------- invitations (59)
 
 test('invitation routes', async () => {
-  expectError(await api('POST', '/invitations', { token: sara.token, body: { receiverId: omar.id, type: 'event', title: 'Join me' } }), 400, 'VALIDATION_ERROR');
-  expectError(await api('POST', '/invitations', { token: sara.token, body: { receiverId: omar.id, type: 'party', title: 'Join me' } }), 400, 'VALIDATION_ERROR');
+  expectInvalid(await api('POST', '/invitations', { token: sara.token, body: { receiverId: omar.id, type: 'event', title: 'Join me' } }), ['activityId']);
+  expectInvalid(await api('POST', '/invitations', { token: sara.token, body: { receiverId: omar.id, type: 'party', title: 'Join me' } }), ['type']);
   expectError(await api('POST', '/invitations', {
     token: sara.token, body: { receiverId: omar.id, type: 'club', title: 'Join AI Club', clubId: club._id.toString() },
   }), 403);
@@ -445,18 +504,18 @@ test('invitation routes', async () => {
   }), 201);
 
   const received = expectOk(await api('GET', '/invitations', { token: omar.token }));
-  assert.equal(received[0].sender.name, 'Sara Ahmed');
+  assert.ok(received.some((i) => i.sender.name === 'Sara Ahmed'));
   expectError(await api('PATCH', `/invitations/${personal.id}/accept`, { token: sara.token }), 404);
   assert.equal(expectOk(await api('PATCH', `/invitations/${personal.id}/accept`, { token: omar.token })).status, 'accepted');
   expectError(await api('PATCH', `/invitations/${personal.id}/decline`, { token: omar.token }), 404);
 });
 
-// ---------------------------------------------------------------- reports and moderation (60)
+// ---------------------------------------------------------------- reports and admin (60)
 
 test('reports and moderation', async () => {
   expectError(await api('POST', '/reports', { token: sara.token, body: { targetType: 'user', targetId: sara.id, reason: 'Testing' } }), 400);
-  expectError(await api('POST', '/reports', { token: sara.token, body: { targetType: 'post', targetId: omar.id, reason: 'Spam' } }), 400, 'VALIDATION_ERROR');
-  expectError(await api('POST', '/reports', { token: sara.token, body: { targetType: 'club', targetId: '64b000000000000000000000', reason: 'Spam' } }), 404);
+  expectInvalid(await api('POST', '/reports', { token: sara.token, body: { targetType: 'post', targetId: omar.id, reason: 'Spam' } }), ['targetType']);
+  expectError(await api('POST', '/reports', { token: sara.token, body: { targetType: 'club', targetId: MISSING, reason: 'Spam' } }), 404);
 
   const report = expectOk(await api('POST', '/reports', {
     token: sara.token, body: { targetType: 'user', targetId: omar.id, reason: 'Spam messages', details: 'Sent the same link many times' },
@@ -473,17 +532,38 @@ test('reports and moderation', async () => {
   expectError(await api('PATCH', `/admin/reports/${report.id}/dismiss`, { token: admin.token }), 404);
 });
 
-test('admin account management', async () => {
-  const students = expectOk(await api('GET', '/admin/users?role=student', { token: admin.token }));
-  assert.ok(students.every((u) => u.role === 'student'));
-  expectError(await api('GET', '/admin/users?role=teacher', { token: admin.token }), 400, 'VALIDATION_ERROR');
+test('admin students', async () => {
+  const students = expectOk(await api('GET', '/admin/students', { token: admin.token }));
+  assert.ok(students.length > 0 && students.every((u) => u.role === 'student'));
+  expectInvalid(await api('GET', '/admin/students?status=banned', { token: admin.token }), ['status']);
 
-  expectError(await api('PATCH', `/admin/users/${admin.id}/status`, { token: admin.token, body: { status: 'suspended' } }), 400);
-  expectError(await api('PATCH', `/admin/users/${omar.id}/status`, { token: admin.token, body: { status: 'banned' } }), 400, 'VALIDATION_ERROR');
-  expectError(await api('DELETE', `/admin/users/${admin.id}`, { token: admin.token }), 400);
+  const renamed = expectOk(await api('PUT', `/admin/students/${omar.id}`, { token: admin.token, body: { name: 'Omar K. Ali' } }));
+  assert.equal(renamed.name, 'Omar K. Ali');
+  assert.equal(renamed.accountStatus, 'active', 'fields not sent stay the same');
+  expectInvalid(await api('PUT', `/admin/students/${omar.id}`, { token: admin.token, body: { accountStatus: 'banned' } }), ['accountStatus']);
+  expectError(await api('PUT', `/admin/students/${manager.id}`, { token: admin.token, body: { name: 'Not a student' } }), 404);
 
   const temp = await addAccount('Temp', 'temp@kfupm.edu.sa');
-  expectOk(await api('DELETE', `/admin/users/${temp.id}`, { token: admin.token }));
-  expectError(await api('DELETE', `/admin/users/${temp.id}`, { token: admin.token }), 404);
+  expectOk(await api('DELETE', `/admin/students/${temp.id}`, { token: admin.token }));
+  expectError(await api('DELETE', `/admin/students/${temp.id}`, { token: admin.token }), 404);
+  expectError(await api('DELETE', `/admin/students/${admin.id}`, { token: admin.token }), 404);
   expectError(await api('GET', '/auth/me', { token: temp.token }), 401);
+});
+
+test('admin activities', async () => {
+  const activity = expectOk(await api('POST', `/clubs/${otherClub._id}/activities`, {
+    token: otherManager.token, body: { title: 'Chess night', description: 'Casual games', dateTime: inAWeek(), location: 'Library' },
+  }), 201);
+  const path = `/admin/activities/${activity.id}`;
+
+  assert.ok(expectOk(await api('GET', '/admin/activities', { token: admin.token })).some((a) => a.id === activity.id));
+  expectError(await api('GET', '/admin/activities', { token: otherManager.token }), 403);
+
+  assert.equal(expectOk(await api('PUT', path, { token: admin.token, body: { title: 'Chess tournament' } })).title, 'Chess tournament');
+  expectInvalid(await api('PUT', path, { token: admin.token, body: { dateTime: 'tomorrow' } }), ['dateTime']);
+
+  assert.equal(expectOk(await api('DELETE', path, { token: admin.token })).status, 'removed');
+  expectError(await api('DELETE', path, { token: admin.token }), 404);
+  expectError(await api('GET', `/activities/${activity.id}`, { token: sara.token }), 404);
+  assert.ok(!expectOk(await api('GET', '/admin/activities', { token: admin.token })).some((a) => a.id === activity.id));
 });

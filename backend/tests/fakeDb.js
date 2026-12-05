@@ -133,7 +133,10 @@ export const authService = {
   findUserWithSecrets: async (email) => out(User, findOne(User, (u) => u.email === email.toLowerCase().trim())),
   setVerificationCode: async (id, codeHash, expiresAt) =>
     update(User, byId(User, id), { verificationCodeHash: codeHash, verificationExpiresAt: expiresAt }),
-  setPasswordHash: async (id, passwordHash) => update(User, byId(User, id), { passwordHash }),
+  setPasswordResetCode: async (id, codeHash, expiresAt) =>
+    update(User, byId(User, id), { passwordResetCodeHash: codeHash, passwordResetExpiresAt: expiresAt }),
+  setPasswordHash: async (id, passwordHash) =>
+    update(User, byId(User, id), { passwordHash, passwordResetCodeHash: null, passwordResetExpiresAt: null }),
 };
 
 // profileService.js
@@ -353,11 +356,20 @@ export const reportService = {
 };
 
 // adminService.js
+const studentRecord = (id) => findOne(User, (u) => same(u._id, id) && u.role === 'student');
+
 export const adminService = {
-  getUsers: async (filters = {}) => all(User)
-    .filter((u) => (!filters.role || u.role === filters.role) && (!filters.status || u.accountStatus === filters.status))
+  getStudents: async (status) => all(User)
+    .filter((u) => u.role === 'student' && (!status || u.accountStatus === status))
     .sort(byNewest).map((u) => out(User, u)),
+  getStudentAccount: async (id) => out(User, studentRecord(id)),
+  updateStudentAccount: async (id, data) =>
+    update(User, studentRecord(id), { name: data.name, accountStatus: data.accountStatus }),
   getPendingClubs: async () => all(Club).filter((c) => c.status === 'pending').map((c) => out(Club, c)),
+  getAllActivities: async () => all(Activity).filter((a) => a.status !== 'removed')
+    .sort((a, b) => a.dateTime - b.dateTime).map((a) => out(Activity, a)),
+  removeActivity: async (id) =>
+    update(Activity, findOne(Activity, (a) => same(a._id, id) && a.status !== 'removed'), { status: 'removed' }),
 };
 
 export const models = { User, Profile, Category, Club, Activity, Connection };
