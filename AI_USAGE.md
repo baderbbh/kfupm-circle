@@ -19,3 +19,9 @@
 | C04 | Saad Alshahrani | Claude (Claude Opus 5.5) | Helped with creating the Clubs and Communities interfaces, including club search, club details, membership requests, announcements, and the community proposal form. | StudentClubs.jsx, StudentClubs.css, StudentClubDetails.jsx, StudentCommunityProposal.jsx, TagField.jsx, profileOptions.js, ProfileSetup.jsx, Home.jsx |
 | C05 | Saad Alshahrani | Claude (Claude Opus 5.5) | Helped with developing the Activities and Invitations interfaces, including activity tabs, activity details, marking interest, companion discovery, incoming and outgoing invitations, and the study session form. | StudentActivities.jsx, StudentActivities.css, StudentActivityDetails.jsx, StudentInvitations.jsx, StudentInvitations.css, Home.jsx |
 | C06 | Saad Alshahrani | Claude (Claude Opus 5.5) | Helped with the My Profile interface, including profile editing, validation, and save confirmation, and drafted the student manual test cases. | StudentMyProfile.jsx, App.jsx, MANUAL_TESTS.md |
+
+## Phase 5 – Back-End Development
+
+| ID | Member | Tool Used | Purpose | Files Affected |
+|----|--------|-----------|---------|----------------|
+| C01 | Raghid Muri | ChatGPT (GPT-6.2) | Assisted with MongoDB Atlas setup, Mongoose configuration, database models and schemas, indexes and unique constraints, database seeding, service function implementation, reference validation, duplicate prevention, database testing, troubleshooting, Git commands, AI commit attribution, and database setup and environment variable documentation. | backend/src/config/db.js, backend/src/config/env.js, backend/src/server.js, backend/.env.example, backend/src/models/, backend/src/services/, backend/src/seeds/seed.js, backend/src/utils/dbValidation.js, backend/src/testServices.js, README.md, AI_USAGE.md |

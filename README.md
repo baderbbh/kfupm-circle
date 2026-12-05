@@ -54,7 +54,7 @@ The application now uses real API requests and database data instead of the temp
 
 - Node.js
 - Express.js
-- MongoDB
+- MongoDB Atlas
 - Mongoose
 - JSON Web Tokens
 - bcrypt
@@ -84,7 +84,7 @@ Make sure the following are installed:
 - npm
 - Git
 
-The backend also requires access to a MongoDB database.
+The backend also requires access to a MongoDB database and an internet connection to connect to MongoDB Atlas.
 
 ## 1. Clone the Repository
 
@@ -107,26 +107,63 @@ Install the backend dependencies:
 npm install
 ```
 
-Create the backend environment file using the provided `.env.example` as a reference.
+Create the backend environment file by copying the provided `.env.example` file:
 
-The backend environment includes values such as:
+```bash
+cp .env.example .env
+```
+
+Open the newly created `.env` file and set the following environment variables:
 
 ```env
 PORT=5000
+NODE_ENV=development
 CLIENT_ORIGIN=http://localhost:5173
-MONGODB_URI=your_mongodb_connection_string
+MONGODB_URI=[REDACTED]
 JWT_SECRET=your_jwt_secret
 ```
 
-Do not commit real database passwords or JWT secrets to GitHub.
+Replace `[REDACTED]` with a valid MongoDB Atlas connection string.
 
-Start the backend using the development command documented in the backend project files.
+Replace `your_jwt_secret` with a private random string used for signing authentication tokens.
+
+The MongoDB connection string is redacted for security purposes in accordance with the Milestone 5 requirements.
+
+The database name is `kfupmCircle`, which is configured automatically in `backend/src/config/db.js`.
+
+The MongoDB Atlas Network Access settings must allow connections from the client's network.
+
+Do not commit the `.env` file or database credentials to GitHub.
+
+Start the backend:
+
+```bash
+npm start
+```
+
+Alternatively, use the following command to automatically restart the server when source files change:
+
+```bash
+npm run dev
+```
+
+A successful database connection displays:
+
+```text
+MongoDB connected successfully
+```
 
 The local API should be available at:
 
 ```text
 http://localhost:5000/api
 ```
+
+Verify that the backend is running by opening:
+
+http://localhost:5000/api/health
+
+If port 5000 is already occupied, change `PORT` in the backend `.env` file and update `VITE_API_URL` in the frontend `.env` file accordingly.
 
 ## 3. Configure the Front End
 
@@ -174,6 +211,82 @@ http://localhost:5173
 
 The backend and frontend should both be running while testing the complete application.
 
+## Database Setup
+
+The application uses MongoDB Atlas for persistent cloud database storage and Mongoose for schema definitions, validation, relationships, and database operations.
+
+The database connection is established before the Express server starts.
+
+The database name is `kfupmCircle`.
+
+### Database Environment Variables
+
+The `.env.example` file provides a template for the backend environment configuration. The actual configuration is stored in the local `.env` file.
+
+| Variable | Description |
+| --- | --- |
+| `MONGODB_URI` | MongoDB Atlas connection string used by Mongoose to connect to the database. |
+| `PORT` | Port on which the Express server runs. The default is 5000. |
+| `NODE_ENV` | Application environment, such as development or production. |
+| `CLIENT_ORIGIN` | Frontend address allowed to communicate with the backend. |
+| `JWT_SECRET` | Private secret used to sign and verify authentication tokens. |
+
+The backend reads these environment variables when the application starts.
+
+### Database Models
+
+The database contains 12 Mongoose models:
+
+- User
+- Profile
+- Category
+- Club
+- Membership
+- Announcement
+- Activity
+- EventInterest
+- Connection
+- Message
+- Invitation
+- Report
+
+The models define required fields, default values, enum validation, document references, timestamps, indexes, and unique constraints where applicable.
+
+### Database Services
+
+The database service layer separates database operations and business logic from Express controllers and routes.
+
+The services support:
+
+- User and account management
+- Student profiles
+- Student search and recommendations
+- Club management
+- Club memberships
+- Announcements
+- Activities
+- Event interests and companion matching
+- Connections
+- Messages
+- Invitations
+- Reports and moderation
+
+Database-level validation and reference checks are used to prevent invalid operations and duplicate records.
+
+### Database Seeding
+
+To populate the database with sample development data, run the following command from the `backend` folder:
+
+```bash
+node src/seeds/seed.js
+```
+
+The seed script populates the database with sample users, profiles, categories, clubs, memberships, announcements, activities, connections, messages, invitations, and reports.
+
+Existing matching seed records are not duplicated.
+
+The shared development database has already been seeded, so running this command is not required for normal application usage.
+
 ## Available Frontend Commands
 
 Run these commands from the `frontend` folder:
@@ -184,6 +297,17 @@ Run these commands from the `frontend` folder:
 | `npm run build` | Create the production frontend build. |
 | `npm run preview` | Preview the production build locally. |
 | `npm run lint` | Check the frontend code with ESLint. |
+
+## Available Backend Commands
+
+Run these commands from the `backend` folder:
+
+| Command | Description |
+| --- | --- |
+| `npm start` | Start the backend server. |
+| `npm run dev` | Start the backend server with automatic restarting. |
+| `node src/seeds/seed.js` | Populate the database with sample development data. |
+| `node src/testServices.js` | Run database service and validation tests. |
 
 ## Using the Application
 
@@ -346,6 +470,40 @@ Additional manual test information is available in:
 docs/manual-tests.md
 ```
 
+### Database and Service Testing
+
+Database service functions were tested using the following command from the `backend` folder:
+
+```bash
+node src/testServices.js
+```
+
+The database tests cover:
+
+- Create, read, update, and delete operations
+- Database persistence
+- Required field validation
+- Enum validation
+- Duplicate prevention
+- Database relationships and reference validation
+- Student search and recommendations
+- Club creation, updates, approval, and rejection
+- Membership requests and approval
+- Announcements
+- Activity creation, updates, and cancellation
+- Event interests and companion matching
+- Connection requests and responses
+- Private messaging
+- Invitations
+- Reports and moderation
+- User deletion
+
+All implemented database service tests passed successfully during database-layer development.
+
+Temporary test records were removed after testing to avoid affecting existing development data.
+
+The test script should only be executed against the development database.
+
 ## Known Backend Limitations
 
 The current backend does not provide some optional functionality, including:
@@ -359,13 +517,13 @@ The frontend does not simulate these missing backend features.
 
 ## Security
 
-Sensitive values such as:
-
-- MongoDB credentials
-- JWT secrets
-- production environment variables
-
-must remain in local environment files and must not be committed to the repository.
+- The backend `.env` file is excluded from Git.
+- MongoDB credentials and JWT secrets must remain in local environment files.
+- Passwords are hashed using bcrypt.
+- Protected API requests require authentication.
+- Role-based authorization restricts access to protected operations.
+- Database connection strings, API keys, and other sensitive values must not be committed to the repository.
+- Sensitive credentials are redacted in documentation and AI usage evidence in accordance with the Milestone 5 requirements.
 
 ## AI Usage
 
