@@ -4,10 +4,10 @@ import User from '../models/User.js';
 // passwordHash and the code hashes are hidden by default (select: false),
 // so these functions ask for them explicitly.
 
-// find a user together with the password and verification hashes
+// find a user together with the password, verification, and reset hashes
 async function findUserWithSecrets(email) {
   return await User.findOne({ email: email.toLowerCase().trim() })
-    .select('+passwordHash +verificationCodeHash')
+    .select('+passwordHash +verificationCodeHash +passwordResetCodeHash')
     .exec();
 }
 
@@ -20,13 +20,25 @@ async function setVerificationCode(userId, codeHash, expiresAt) {
   ).exec();
 }
 
-// set a new password, used by the demo account script
-async function setPasswordHash(userId, passwordHash) {
+// save a new password reset code
+async function setPasswordResetCode(userId, codeHash, expiresAt) {
   return await User.findByIdAndUpdate(
     userId,
-    { $set: { passwordHash } },
+    { $set: { passwordResetCodeHash: codeHash, passwordResetExpiresAt: expiresAt } },
     { returnDocument: 'after', runValidators: true },
   ).exec();
 }
 
-export { findUserWithSecrets, setVerificationCode, setPasswordHash };
+// set a new password and clear any password reset code
+async function setPasswordHash(userId, passwordHash) {
+  return await User.findByIdAndUpdate(
+    userId,
+    {
+      $set: { passwordHash },
+      $unset: { passwordResetCodeHash: 1, passwordResetExpiresAt: 1 },
+    },
+    { returnDocument: 'after', runValidators: true },
+  ).exec();
+}
+
+export { findUserWithSecrets, setVerificationCode, setPasswordResetCode, setPasswordHash };
