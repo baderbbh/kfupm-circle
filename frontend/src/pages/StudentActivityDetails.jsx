@@ -8,6 +8,7 @@ import {
   markInterest,
 } from "../services/activityService";
 import { normalizeStudent } from "../services/studentService";
+import { createInvitation } from "../services/invitationService";
 import "./StudentActivities.css";
 
 function sameId(left, right) {
@@ -18,6 +19,7 @@ export default function StudentActivityDetails({
   activityId,
   onBack,
   onOpenProfile,
+  onReport,
 }) {
   const [activity, setActivity] = useState(null);
   const [isInterested, setIsInterested] = useState(false);
@@ -26,6 +28,8 @@ export default function StudentActivityDetails({
   const [loading, setLoading] = useState(true);
   const [marking, setMarking] = useState(false);
   const [error, setError] = useState("");
+  const [invitingId, setInvitingId] = useState(null);
+  const [notice, setNotice] = useState("");
 
   async function loadInterestState() {
     const [interestedResponse, meResponse] = await Promise.all([
@@ -86,6 +90,29 @@ export default function StudentActivityDetails({
     }
   }
 
+
+  async function handleInviteCompanion(student) {
+    setInvitingId(student.id);
+    setError("");
+    setNotice("");
+
+    try {
+      await createInvitation({
+        receiverId: student.id,
+        type: "companion",
+        activityId,
+        title: `${activity.title} companion invitation`,
+        dateTime: activity.dateTime,
+        location: activity.location,
+      });
+      setNotice(`Invitation sent to ${student.name}.`);
+    } catch (requestError) {
+      setError(requestError.message || "Could not send the companion invitation.");
+    } finally {
+      setInvitingId(null);
+    }
+  }
+
   if (loading) {
     return <p>Loading activity...</p>;
   }
@@ -134,6 +161,20 @@ export default function StudentActivityDetails({
           <button
             type="button"
             className="student-button-outline"
+            onClick={() =>
+              onReport?.({
+                targetType: "activity",
+                targetId: activity.id,
+                subject: activity.title,
+              })
+            }
+          >
+            <Icon name="flag" />
+            Report
+          </button>
+          <button
+            type="button"
+            className="student-button-outline"
             disabled={isInterested || marking}
             onClick={handleMarkInterest}
           >
@@ -155,6 +196,13 @@ export default function StudentActivityDetails({
         <p className="profile-error" role="alert">
           {error}
         </p>
+      )}
+
+      {notice && (
+        <div className="student-notice" role="status">
+          <Icon name="check" />
+          <div><strong>{notice}</strong></div>
+        </div>
       )}
 
       <div className="activity-details-grid">
@@ -248,8 +296,13 @@ export default function StudentActivityDetails({
                       >
                         View profile
                       </button>
-                      <button type="button" className="student-button" disabled>
-                        Invite in next step
+                      <button
+                        type="button"
+                        className="student-button"
+                        disabled={invitingId === student.id}
+                        onClick={() => handleInviteCompanion(student)}
+                      >
+                        {invitingId === student.id ? "Sending..." : "Invite companion"}
                       </button>
                     </div>
                   </li>
@@ -257,15 +310,7 @@ export default function StudentActivityDetails({
               </ul>
             )}
 
-            <div className="student-info">
-              <Icon name="people" />
-              <div>
-                <strong>Companion invitations come next</strong>
-                <small>
-                  The companion list is real now. Sending the invitation will be connected with Task 82.
-                </small>
-              </div>
-            </div>
+
           </div>
         </div>
       )}

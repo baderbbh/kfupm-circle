@@ -1,259 +1,641 @@
 import { useEffect, useState } from "react";
+import {
+  dismissReport,
+  getReports,
+  resolveReport,
+} from "../services/reportService";
 import "./AdminReports.css";
 
-// Example reports used to populate the moderation queue.
-export const startingReports = [
+const reportTabs = [
   {
-    id: 1,
-    reporter: "Khalid Al-Qahtani",
-    target: "Student profile",
-    reason: "Misleading or inappropriate content",
-    submitted: "18 May 2025, 10:42 AM",
-    timeAgo: "Submitted today",
-    details:
-      "This profile contains content that may violate community guidelines.",
-    status: "Open",
+    key: "pending",
+    label: "Open",
   },
   {
-    id: 2,
-    reporter: "Photography Community",
-    target: "Club",
-    reason: "Outdated contact information",
-    submitted: "17 May 2025, 3:15 PM",
-    timeAgo: "Submitted yesterday",
-    details:
-      "The club contact information may no longer be accurate.",
-    status: "Open",
+    key: "resolved",
+    label: "Resolved",
+  },
+  {
+    key: "dismissed",
+    label: "Dismissed",
   },
 ];
 
-// Tabs group reports by the decision state chosen by an administrator.
-const reportTabs = ["Open", "Resolved", "Dismissed"];
+function formatDate(value) {
+  if (!value) {
+    return "Unknown date";
+  }
 
-export default function AdminReports({ reports, setReports }) {
-  // The selected report and its decision note reset when moving between items.
-  const [activeTab, setActiveTab] = useState("Open");
-  const [selectedReportId, setSelectedReportId] = useState(1);
-  const [decisionNote, setDecisionNote] = useState("");
-  const [notification, setNotification] = useState(null);
+  return new Date(value).toLocaleString(
+    "en-GB",
+    {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    }
+  );
+}
+
+function targetLabel(report) {
+  const labels = {
+    user: "Student profile",
+    club: "Club",
+    activity: "Activity",
+  };
+
+  const label =
+    labels[report.targetType] ||
+    "Reported content";
+
+  const shortId = report.targetId
+    ? report.targetId.slice(-6)
+    : "";
+
+  return shortId
+    ? `${label} · ${shortId}`
+    : label;
+}
+
+function statusLabel(status) {
+  if (status === "pending") {
+    return "Open";
+  }
+
+  if (status === "resolved") {
+    return "Resolved";
+  }
+
+  return "Dismissed";
+}
+
+export default function AdminReports({
+  onCountChange,
+}) {
+  const [reports, setReports] =
+    useState([]);
+
+  const [activeTab, setActiveTab] =
+    useState("pending");
+
+  const [
+    selectedReportId,
+    setSelectedReportId,
+  ] = useState(null);
+
+  const [
+    decisionNote,
+    setDecisionNote,
+  ] = useState("");
+
+  const [notification, setNotification] =
+    useState(null);
+
+  const [loading, setLoading] =
+    useState(true);
+
+  const [error, setError] =
+    useState("");
+
+  const [working, setWorking] =
+    useState(false);
+
+  async function loadReports() {
+    setLoading(true);
+    setError("");
+
+    try {
+      const response =
+        await getReports();
+
+      const items =
+        response?.data || [];
+
+      setReports(items);
+
+      const currentExists =
+        items.some(
+          (report) =>
+            report.id ===
+            selectedReportId
+        );
+
+      if (!currentExists) {
+        const first =
+          items.find(
+            (report) =>
+              report.status ===
+              activeTab
+          ) || null;
+
+        setSelectedReportId(
+          first?.id || null
+        );
+      }
+
+      onCountChange?.(
+        items.filter(
+          (report) =>
+            report.status === "pending"
+        ).length
+      );
+    } catch (requestError) {
+      setReports([]);
+      setSelectedReportId(null);
+      setError(
+        requestError.message ||
+          "Could not load reports."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
-    if (!notification) return undefined;
+    loadReports();
+  }, []);
 
-    // Dismiss the decision confirmation after a short pause.
-    const timeoutId = window.setTimeout(() => setNotification(null), 1000);
-    return () => window.clearTimeout(timeoutId);
+  useEffect(() => {
+    if (!notification) {
+      return undefined;
+    }
+
+    const timeoutId =
+      window.setTimeout(
+        () =>
+          setNotification(null),
+        2500
+      );
+
+    return () =>
+      window.clearTimeout(timeoutId);
   }, [notification]);
 
-  const selectedReport = reports.find(
-    (report) => report.id === selectedReportId,
-  );
-  // Keep the selected item in view while the report list is being updated.
-  const visibleReports = reports.filter(
-    (report) =>
-      report.status === activeTab ||
-      (report.id === selectedReportId && report.status !== activeTab),
-  );
+  const visibleReports =
+    reports.filter(
+      (report) =>
+        report.status === activeTab
+    );
+
+  const selectedReport =
+    reports.find(
+      (report) =>
+        report.id ===
+        selectedReportId
+    ) || null;
 
   function selectTab(tab) {
     setActiveTab(tab);
-    // A note belongs to one report, so don't carry it into another status view.
     setDecisionNote("");
-    const firstReport = reports.find((report) => report.status === tab);
-    setSelectedReportId(firstReport?.id ?? null);
+
+    const first =
+      reports.find(
+        (report) =>
+          report.status === tab
+      );
+
+    setSelectedReportId(
+      first?.id || null
+    );
   }
 
-  function decideReport(status) {
+  async function decideReport(decision) {
     if (
       !selectedReport ||
-      selectedReport.status !== "Open" ||
+      selectedReport.status !==
+        "pending" ||
       !decisionNote.trim()
     ) {
       return;
     }
 
-    // A decision is saved only with a note, and only while the report is open.
-    setReports((currentReports) =>
-      currentReports.map((report) =>
-        report.id === selectedReport.id ? { ...report, status } : report,
-      ),
-    );
-    setNotification({
-      title: status === "Dismissed" ? "Report dismissed" : "Report resolved",
-      message: "The decision note and status were recorded.",
-    });
+    setWorking(true);
+    setError("");
+
+    try {
+      const response =
+        decision === "resolve"
+          ? await resolveReport(
+              selectedReport.id,
+              decisionNote.trim()
+            )
+          : await dismissReport(
+              selectedReport.id,
+              decisionNote.trim()
+            );
+
+      const updated =
+        response?.data;
+
+      if (updated) {
+        setReports((current) =>
+          current.map((report) =>
+            report.id === updated.id
+              ? updated
+              : report
+          )
+        );
+
+        onCountChange?.(
+          reports.filter(
+            (report) =>
+              report.status ===
+                "pending" &&
+              report.id !==
+                updated.id
+          ).length
+        );
+      }
+
+      setDecisionNote("");
+
+      setNotification({
+        title:
+          decision === "resolve"
+            ? "Report resolved"
+            : "Report dismissed",
+        message:
+          "The decision was saved to the backend.",
+      });
+
+      const next =
+        reports.find(
+          (report) =>
+            report.status ===
+              "pending" &&
+            report.id !==
+              selectedReport.id
+        );
+
+      setSelectedReportId(
+        next?.id || null
+      );
+    } catch (requestError) {
+      setError(
+        requestError.message ||
+          "Could not update this report."
+      );
+    } finally {
+      setWorking(false);
+    }
   }
 
   return (
     <main className="reports-page">
       <header className="reports-heading">
-        <h1>Reports &amp; moderation</h1>
+        <h1>
+          Reports &amp; moderation
+        </h1>
+
         <p>
-          Privately review submitted reports. A report never removes content
-          automatically.
+          Privately review submitted
+          reports. A report never removes
+          content automatically.
         </p>
       </header>
 
-      <div className="reports-tabs" role="tablist" aria-label="Report status">
-        {/* Show each status and keep the open queue count visible. */}
+      <div
+        className="reports-tabs"
+        role="tablist"
+        aria-label="Report status"
+      >
         {reportTabs.map((tab) => {
-          const count = reports.filter(
-            (report) => report.status === tab,
-          ).length;
+          const count =
+            reports.filter(
+              (report) =>
+                report.status ===
+                tab.key
+            ).length;
 
           return (
             <button
-              key={tab}
+              key={tab.key}
               type="button"
               role="tab"
-              aria-selected={activeTab === tab}
-              className={
-                activeTab === tab ? "reports-tab reports-tab-active" : "reports-tab"
+              aria-selected={
+                activeTab === tab.key
               }
-              onClick={() => selectTab(tab)}
+              className={
+                activeTab === tab.key
+                  ? "reports-tab reports-tab-active"
+                  : "reports-tab"
+              }
+              onClick={() =>
+                selectTab(tab.key)
+              }
             >
-              {tab}
-              {tab === "Open" && <span className="reports-tab-count">{count}</span>}
+              {tab.label}
+
+              {tab.key ===
+                "pending" && (
+                <span className="reports-tab-count">
+                  {count}
+                </span>
+              )}
             </button>
           );
         })}
       </div>
 
-      <div className="reports-layout">
-        {/* Selecting a row loads its details in the review panel. */}
-        <section className="reports-list" aria-label={`${activeTab} reports`}>
-          {visibleReports.map((report) => (
-            <button
-              key={report.id}
-              type="button"
-              className={`report-list-item ${
-                report.id === selectedReportId
-                  ? "report-list-item-selected"
-                  : ""
-              }`}
-              onClick={() => {
-                setSelectedReportId(report.id);
-                setDecisionNote("");
-              }}
-            >
-              <span
-                className={`report-status report-status-${report.status.toLowerCase()}`}
-              >
-                {report.status}
-              </span>
-              <strong>
-                {report.reporter} · {report.target}
-              </strong>
-              <span>{report.reason}</span>
-              <small>{report.timeAgo} · Reporter identity private</small>
-            </button>
-          ))}
-          {visibleReports.length === 0 && (
-            <p className="reports-empty">No {activeTab.toLowerCase()} reports.</p>
-          )}
-        </section>
+      {error && (
+        <div
+          className="reports-empty"
+          role="alert"
+        >
+          <p>{error}</p>
+          <button
+            type="button"
+            className="student-button-outline"
+            onClick={loadReports}
+          >
+            Try again
+          </button>
+        </div>
+      )}
 
-        {/* Only open reports offer actions that can change their status. */}
-        <section className="report-review" aria-label="Report review">
-          {selectedReport ? (
-            <>
-              <div className="report-review-heading">
-                <div>
-                  <span className="report-review-label">Report review</span>
-                  <h2>{selectedReport.reporter}</h2>
-                </div>
-                <span
-                  className={`report-status report-status-${selectedReport.status.toLowerCase()}`}
+      {!error && loading && (
+        <p className="reports-empty">
+          Loading reports...
+        </p>
+      )}
+
+      {!error && !loading && (
+        <div className="reports-layout">
+          <section
+            className="reports-list"
+            aria-label={`${statusLabel(
+              activeTab
+            )} reports`}
+          >
+            {visibleReports.map(
+              (report) => (
+                <button
+                  key={report.id}
+                  type="button"
+                  className={`report-list-item ${
+                    report.id ===
+                    selectedReportId
+                      ? "report-list-item-selected"
+                      : ""
+                  }`}
+                  onClick={() => {
+                    setSelectedReportId(
+                      report.id
+                    );
+                    setDecisionNote("");
+                  }}
                 >
-                  {selectedReport.status}
-                </span>
-              </div>
+                  <span
+                    className={`report-status report-status-${statusLabel(
+                      report.status
+                    ).toLowerCase()}`}
+                  >
+                    {statusLabel(
+                      report.status
+                    )}
+                  </span>
 
-              <dl className="report-details">
-                <div>
-                  <dt>Target</dt>
-                  <dd>{selectedReport.target}</dd>
-                </div>
-                <div>
-                  <dt>Reason</dt>
-                  <dd>{selectedReport.reason}</dd>
-                </div>
-                <div>
-                  <dt>Submitted</dt>
-                  <dd>{selectedReport.submitted}</dd>
-                </div>
-              </dl>
+                  <strong>
+                    {report.reporter?.name ||
+                      "Deleted user"}{" "}
+                    ·{" "}
+                    {targetLabel(report)}
+                  </strong>
 
-              <div className="reported-content">
-                <span>Reported details</span>
-                <p>“{selectedReport.details}”</p>
-              </div>
+                  <span>
+                    {report.reason}
+                  </span>
 
-              {activeTab === "Open" ? (
-                <>
-                  <label htmlFor="report-decision-note">Decision note *</label>
-                  <textarea
-                    id="report-decision-note"
-                    value={decisionNote}
-                    onChange={(event) => setDecisionNote(event.target.value)}
-                    placeholder="Required before resolving or dismissing"
-                  />
-                  <p className="report-privacy-note">
-                    The reporter’s identity is not displayed publicly. Review
-                    does not automatically delete the target.
-                  </p>
-                  <div className="report-actions">
-                    <button
-                      type="button"
-                      className="report-dismiss-button"
-                      disabled={
-                        !decisionNote.trim() || selectedReport.status !== "Open"
-                      }
-                      onClick={() => decideReport("Dismissed")}
-                    >
-                      Dismiss report
-                    </button>
-                    <button
-                      type="button"
-                      className="report-resolve-button"
-                      disabled={
-                        !decisionNote.trim() || selectedReport.status !== "Open"
-                      }
-                      onClick={() => decideReport("Resolved")}
-                    >
-                      Resolve report
-                    </button>
+                  <small>
+                    {formatDate(
+                      report.createdAt
+                    )}{" "}
+                    · Admin only
+                  </small>
+                </button>
+              )
+            )}
+
+            {visibleReports.length ===
+              0 && (
+              <p className="reports-empty">
+                No{" "}
+                {statusLabel(
+                  activeTab
+                ).toLowerCase()}{" "}
+                reports.
+              </p>
+            )}
+          </section>
+
+          <section
+            className="report-review"
+            aria-label="Report review"
+          >
+            {selectedReport ? (
+              <>
+                <div className="report-review-heading">
+                  <div>
+                    <span className="report-review-label">
+                      Report review
+                    </span>
+
+                    <h2>
+                      {selectedReport
+                        .reporter?.name ||
+                        "Deleted user"}
+                    </h2>
                   </div>
-                </>
-              ) : (
-                <p className="report-privacy-note">
-                  This report has been {activeTab.toLowerCase()}.
+
+                  <span
+                    className={`report-status report-status-${statusLabel(
+                      selectedReport.status
+                    ).toLowerCase()}`}
+                  >
+                    {statusLabel(
+                      selectedReport.status
+                    )}
+                  </span>
+                </div>
+
+                <dl className="report-details">
+                  <div>
+                    <dt>Target</dt>
+                    <dd>
+                      {targetLabel(
+                        selectedReport
+                      )}
+                    </dd>
+                  </div>
+
+                  <div>
+                    <dt>Reason</dt>
+                    <dd>
+                      {
+                        selectedReport.reason
+                      }
+                    </dd>
+                  </div>
+
+                  <div>
+                    <dt>Submitted</dt>
+                    <dd>
+                      {formatDate(
+                        selectedReport.createdAt
+                      )}
+                    </dd>
+                  </div>
+                </dl>
+
+                <div className="reported-content">
+                  <span>
+                    Reported details
+                  </span>
+
+                  <p>
+                    “
+                    {selectedReport.details ||
+                      "No additional details were provided."}
+                    ”
+                  </p>
+                </div>
+
+                {selectedReport.status ===
+                "pending" ? (
+                  <>
+                    <label htmlFor="report-decision-note">
+                      Decision note *
+                    </label>
+
+                    <textarea
+                      id="report-decision-note"
+                      value={decisionNote}
+                      maxLength={500}
+                      disabled={working}
+                      onChange={(event) =>
+                        setDecisionNote(
+                          event.target.value
+                        )
+                      }
+                      placeholder="Required before resolving or dismissing"
+                    />
+
+                    <p className="report-privacy-note">
+                      The reporter's
+                      identity is visible
+                      only to administrators.
+                      Resolving a report does
+                      not automatically
+                      delete the target.
+                    </p>
+
+                    <div className="report-actions">
+                      <button
+                        type="button"
+                        className="report-dismiss-button"
+                        disabled={
+                          working ||
+                          !decisionNote.trim()
+                        }
+                        onClick={() =>
+                          decideReport(
+                            "dismiss"
+                          )
+                        }
+                      >
+                        {working
+                          ? "Saving..."
+                          : "Dismiss report"}
+                      </button>
+
+                      <button
+                        type="button"
+                        className="report-resolve-button"
+                        disabled={
+                          working ||
+                          !decisionNote.trim()
+                        }
+                        onClick={() =>
+                          decideReport(
+                            "resolve"
+                          )
+                        }
+                      >
+                        {working
+                          ? "Saving..."
+                          : "Resolve report"}
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="report-privacy-note">
+                    <p>
+                      This report has been{" "}
+                      {statusLabel(
+                        selectedReport.status
+                      ).toLowerCase()}.
+                    </p>
+
+                    {selectedReport.decisionNote && (
+                      <p>
+                        <strong>
+                          Decision note:
+                        </strong>{" "}
+                        {
+                          selectedReport.decisionNote
+                        }
+                      </p>
+                    )}
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="report-review-empty">
+                <strong>
+                  Select a report to review
+                </strong>
+
+                <p>
+                  Choose a report from the
+                  list to view its details.
                 </p>
-              )}
-            </>
-          ) : (
-            <div className="report-review-empty">
-              <strong>Select a report to review</strong>
-              <p>Choose a report from the list to view its details.</p>
-            </div>
-          )}
-        </section>
-      </div>
-      {/* The decision result is announced separately from report details. */}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
       {notification && (
-        <div className="reports-toast" role="status" aria-live="polite">
-          <span className="reports-toast-check" aria-hidden="true">
+        <div
+          className="reports-toast"
+          role="status"
+          aria-live="polite"
+        >
+          <span
+            className="reports-toast-check"
+            aria-hidden="true"
+          >
             ✓
           </span>
+
           <div className="reports-toast-message">
-            <strong>{notification.title}</strong>
-            <p>{notification.message}</p>
+            <strong>
+              {notification.title}
+            </strong>
+
+            <p>
+              {notification.message}
+            </p>
           </div>
+
           <button
             type="button"
             className="reports-toast-close"
             aria-label="Dismiss notification"
-            onClick={() => setNotification(null)}
+            onClick={() =>
+              setNotification(null)
+            }
           >
             ×
           </button>

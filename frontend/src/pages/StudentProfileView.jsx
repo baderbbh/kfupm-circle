@@ -4,6 +4,12 @@ import {
   getStudent,
   normalizeStudent,
 } from "../services/studentService";
+import {
+  acceptConnection,
+  getConnectionRequests,
+  getConnections,
+  sendConnectionRequest,
+} from "../services/connectionService";
 import "./StudentProfileView.css";
 
 function ChipList({ values = [], shared = [] }) {
@@ -47,16 +53,16 @@ function getShared(profile, student) {
 export default function StudentProfileView({
   studentId,
   profile,
-  connection,
   onBack,
-  onConnect,
-  onAccept,
   onMessage,
   onReport,
 }) {
   const [student, setStudent] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [connectionStatus, setConnectionStatus] = useState("none");
+  const [incomingConnectionId, setIncomingConnectionId] = useState(null);
+  const [connectionBusy, setConnectionBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -72,7 +78,30 @@ export default function StudentProfileView({
           return;
         }
 
-        setStudent(normalizeStudent(response?.data));
+        const loadedStudent = normalizeStudent(response?.data);
+        setStudent(loadedStudent);
+
+        const [connectionsResponse, requestsResponse] = await Promise.all([
+          getConnections(),
+          getConnectionRequests(),
+        ]);
+
+        const accepted = (connectionsResponse?.data || []).find(
+          (item) => String(item.student?.id) === String(loadedStudent.id)
+        );
+        const incoming = (requestsResponse?.data || []).find(
+          (item) => String(item.student?.id) === String(loadedStudent.id)
+        );
+
+        if (accepted) {
+          setConnectionStatus("connected");
+        } else if (incoming) {
+          setConnectionStatus("incoming");
+          setIncomingConnectionId(incoming.id);
+        } else {
+          setConnectionStatus("none");
+          setIncomingConnectionId(null);
+        }
       } catch (requestError) {
         if (!active) {
           return;
@@ -145,14 +174,26 @@ export default function StudentProfileView({
   ];
 
   const sharedCount = sharedItems.length;
-  const status = connection?.status || "none";
+  const status = connectionStatus;
   const firstName = getFirstName(student.name);
 
   let action = (
     <button
       type="button"
       className="student-button"
-      onClick={() => onConnect(student)}
+      disabled={connectionBusy}
+      onClick={async () => {
+        setConnectionBusy(true);
+        setError("");
+        try {
+          await sendConnectionRequest(student.id);
+          setConnectionStatus("outgoing");
+        } catch (requestError) {
+          setError(requestError.message || "Could not send this connection request.");
+        } finally {
+          setConnectionBusy(false);
+        }
+      }}
     >
       Connect
     </button>
@@ -169,7 +210,21 @@ export default function StudentProfileView({
       <button
         type="button"
         className="student-button"
-        onClick={() => onAccept(student)}
+        disabled={connectionBusy}
+        onClick={async () => {
+          if (!incomingConnectionId) return;
+          setConnectionBusy(true);
+          setError("");
+          try {
+            await acceptConnection(incomingConnectionId);
+            setConnectionStatus("connected");
+            setIncomingConnectionId(null);
+          } catch (requestError) {
+            setError(requestError.message || "Could not accept this connection request.");
+          } finally {
+            setConnectionBusy(false);
+          }
+        }}
       >
         Accept request
       </button>
@@ -226,7 +281,13 @@ export default function StudentProfileView({
           <button
             type="button"
             className="student-button-outline"
-            onClick={() => onReport(student)}
+            onClick={() =>
+              onReport?.({
+                targetType: "user",
+                targetId: student.id,
+                subject: student.name,
+              })
+            }
           >
             <Icon name="flag" />
             Report
