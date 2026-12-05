@@ -10,8 +10,8 @@ import {
 
 // Connections
 
-// POST /api/connections
-export const sendConnectionRules = [objectIdField('receiverId')];
+// POST /api/connections/:studentId
+export const sendConnectionRules = [objectIdParam('studentId')];
 
 export const connectionIdRules = [objectIdParam('id')];
 

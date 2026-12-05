@@ -1,4 +1,4 @@
-import { query } from 'express-validator';
+import { body, query } from 'express-validator';
 import { requiredString, optionalString, objectIdParam, objectIdField, oneOf } from './common.js';
 
 // POST /api/reports
@@ -12,17 +12,24 @@ export const createReportRules = [
 // PATCH /api/admin/reports/:id/resolve and /dismiss
 export const reportDecisionRules = [objectIdParam('id'), optionalString('decisionNote', { max: 500 })];
 
-// GET /api/admin/users?role=&status=
-export const listUsersRules = [
-  query('role').optional().isIn(['student', 'manager', 'admin'])
-    .withMessage('role must be one of: student, manager, admin'),
+// GET /api/admin/students?status=
+export const listStudentsRules = [
   query('status').optional().isIn(['active', 'suspended'])
     .withMessage('status must be one of: active, suspended'),
 ];
 
-// PATCH /api/admin/users/:id/status
-export const userStatusRules = [objectIdParam('id'), oneOf('status', ['active', 'suspended'])];
+// PUT /api/admin/students/:id (only the fields that are sent change)
+export const updateStudentRules = [
+  objectIdParam('id'),
+  optionalString('name', { min: 2, max: 80 }),
+  body('accountStatus').optional().isIn(['active', 'suspended'])
+    .withMessage('accountStatus must be one of: active, suspended'),
+];
 
-export const userIdRules = [objectIdParam('id')];
+export const studentIdRules = [objectIdParam('id')];
 
+// /api/admin/club-proposals/:id/approve and /reject
 export const clubDecisionRules = [objectIdParam('id')];
+
+// DELETE /api/admin/activities/:id
+export const activityIdRules = [objectIdParam('id')];

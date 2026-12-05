@@ -11,10 +11,10 @@ export const listCategoriesRules = [
     .withMessage(`type must be one of: ${CATEGORY_TYPES.join(', ')}`),
 ];
 
-// POST /api/categories
+// POST /api/admin/categories
 export const createCategoryRules = [oneOf('type', CATEGORY_TYPES), requiredString('name', { max: 80 })];
 
-// PATCH /api/categories/:id
+// PUT /api/admin/categories/:id
 export const updateCategoryRules = [objectIdParam('id'), requiredString('name', { max: 80 })];
 
 export const categoryIdRules = [objectIdParam('id')];

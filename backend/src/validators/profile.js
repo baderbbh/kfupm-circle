@@ -1,5 +1,5 @@
 import { query } from 'express-validator';
-import { requiredString, optionalString, stringArray, objectIdParam } from './common.js';
+import { optionalString, stringArray, objectIdParam } from './common.js';
 
 const profileLists = [
   ...stringArray('courses', { maxItems: 15, maxLength: 20 }),
@@ -9,11 +9,9 @@ const profileLists = [
   optionalString('bio', { max: 500 }),
 ];
 
-// POST /api/profile
-export const createProfileRules = [requiredString('major', { max: 100 }), ...profileLists];
-
-// PATCH /api/profile (only the fields that are sent change)
-export const updateProfileRules = [optionalString('major', { min: 1, max: 100 }), ...profileLists];
+// PUT /api/profile creates the profile (major is then required) or updates
+// it (only the fields that are sent change)
+export const saveProfileRules = [optionalString('major', { min: 1, max: 100 }), ...profileLists];
 
 const optionalQuery = (name, max = 100) =>
   query(name)

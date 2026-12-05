@@ -44,3 +44,14 @@ export const loginRules = [
 export const verifyEmailRules = [anyEmail, verificationCode];
 
 export const resendCodeRules = [anyEmail];
+
+export const forgotPasswordRules = [anyEmail];
+
+const resetToken = body('token')
+  .exists({ values: 'falsy' })
+  .withMessage('token is required')
+  .bail()
+  .matches(/^[0-9a-f]{64}$/)
+  .withMessage('token is not valid');
+
+export const resetPasswordRules = [anyEmail, resetToken, newPassword];

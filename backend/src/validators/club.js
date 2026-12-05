@@ -18,7 +18,7 @@ export const listClubsRules = [
   query('search').optional().isString().trim().isLength({ max: 100 }),
 ];
 
-// POST /api/clubs (community proposal)
+// POST /api/clubs/proposals (community proposal)
 export const createClubRules = [
   requiredString('name', { min: 3, max: 80 }),
   requiredString('description', { min: 10, max: 1000 }),
@@ -26,7 +26,7 @@ export const createClubRules = [
   contactEmail(false),
 ];
 
-// PATCH /api/clubs/:id
+// PUT /api/clubs/:id (only the fields that are sent change)
 export const updateClubRules = [
   objectIdParam('id'),
   optionalString('name', { min: 3, max: 80 }),
@@ -37,8 +37,8 @@ export const updateClubRules = [
 
 export const clubIdRules = [objectIdParam('id')];
 
-// /api/clubs/:id/requests/:requestId/...
-export const membershipRequestRules = [objectIdParam('id'), objectIdParam('requestId')];
+// /api/clubs/:clubId/membership-requests/:requestId/approve and /reject
+export const membershipRequestRules = [objectIdParam('clubId'), objectIdParam('requestId')];
 
 // POST /api/clubs/:id/announcements
 export const createAnnouncementRules = [
