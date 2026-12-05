@@ -2,7 +2,7 @@
 
 Node.js and Express.js server for KFUPM Circle (Phase 5).
 
-The full list of endpoints, with request and response examples, is in [API.md](./API.md).
+The endpoints and response format follow the team's planning document (Tasks 2 to 5). The full list, with request and response examples, is in [API.md](./API.md).
 
 ## Running the Server
 
@@ -43,6 +43,7 @@ All settings live in `backend/.env` (copy `.env.example`). Never commit `.env`.
 | `JWT_SECRET` | Yes in production | Development-only value | Secret used to sign sign-in tokens; use a long random value |
 | `JWT_EXPIRES_IN` | No | `1d` | How long a sign-in token stays valid, e.g. `12h` |
 | `VERIFICATION_CODE_MINUTES` | No | `15` | How long an email verification code stays valid |
+| `PASSWORD_RESET_MINUTES` | No | `30` | How long a password reset link stays valid |
 
 Generate a `JWT_SECRET` with:
 
@@ -65,10 +66,11 @@ Run these from the `backend` folder.
 ## Authentication
 
 1. `POST /api/auth/signup` creates a student account and a six-digit verification code. There is no email service yet, so the code is printed in the server console, and outside production it is also returned in the response as `verification.devCode`.
-2. `POST /api/auth/verify-email` checks the code and returns a sign-in token.
+2. `POST /api/auth/verify` checks the code and returns a sign-in token.
 3. `POST /api/auth/login` returns a token for verified, active accounts.
 4. Send the token on every protected request: `Authorization: Bearer <token>`.
 5. `POST /api/auth/logout` revokes the token.
+6. `POST /api/auth/forgot-password` creates a reset link token (shown in the console, and in the response outside production), and `POST /api/auth/reset-password` sets the new password with it.
 
 Passwords are stored as bcrypt hashes, and verification codes as SHA-256 hashes. Every protected request reloads the account, so suspended or deleted accounts lose access right away.
 
@@ -116,45 +118,25 @@ The cURL examples in [API.md](./API.md) can also be pasted into Postman with Imp
 
 ## Response Format
 
-Every endpoint replies with the same JSON shape.
-
-Success:
+Every endpoint uses the format agreed in the planning document (Task 3):
 
 ```json
-{
-  "success": true,
-  "message": "KFUPM Circle API is running",
-  "data": { "status": "ok", "time": "2026-12-03T00:00:00.000Z" }
-}
+{ "success": true, "message": "Profile updated successfully", "data": {} }
+{ "success": true, "data": [] }
+{ "success": false, "message": "Profile not found" }
+{ "success": false, "message": "Invalid input", "errors": { "email": "email must be a KFUPM email (@kfupm.edu.sa)" } }
 ```
 
-List endpoints also return `meta`, for example `{ "total": 57 }`.
-
-Error:
-
-```json
-{
-  "success": false,
-  "message": "Some fields are invalid",
-  "error": {
-    "code": "VALIDATION_ERROR",
-    "details": [
-      { "field": "email", "location": "body", "message": "email must be a KFUPM email (@kfupm.edu.sa)" }
-    ]
-  }
-}
-```
-
-| Code | Status | When |
-|------|--------|------|
-| `BAD_REQUEST` | 400 | Invalid JSON, or a value of the wrong type |
-| `VALIDATION_ERROR` | 400 | One or more fields failed validation |
-| `UNAUTHORIZED` | 401 | The user is not signed in |
-| `FORBIDDEN` | 403 | The user is signed in but not allowed |
-| `NOT_FOUND` | 404 | Unknown route or missing resource |
-| `CONFLICT` | 409 | Duplicate value, such as an email that is already registered |
-| `PAYLOAD_TOO_LARGE` | 413 | Request body over 1 MB |
-| `INTERNAL_ERROR` | 500 | Unexpected server error |
+| Code | Use |
+|------|-----|
+| 200 | Successful GET or update |
+| 201 | Created successfully |
+| 400 | Invalid data |
+| 401 | Not signed in |
+| 403 | Signed in but not allowed |
+| 404 | Not found |
+| 409 | Duplicate or conflict |
+| 500 | Unexpected server error |
 
 ## Folder Structure
 
