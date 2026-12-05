@@ -1,89 +1,159 @@
 import { useEffect, useState } from "react";
+import {
+  cancelActivity,
+  createActivity,
+  getActivities,
+  updateActivity,
+} from "../services/activityService";
 import "./ClubManagerActivities.css";
 
-// The list and editor start with the same published workshop.
-const initialActivities = [
-  {
-    day: "24",
-    month: "MAY",
-    dateTime: "2025-05-24",
-    dateTimeLocal: "2025-05-24T16:00",
-    title: "Game Development Workshop",
-    description:
-      "Build a playable prototype with Unity in this beginner-friendly workshop.",
-    location: "Innovation Lab",
-    details: "4:00 PM · Innovation Lab",
-    status: "Published",
-  },
-  {
-    day: "04",
-    month: "JUN",
-    dateTime: "2025-06-04",
-    dateTimeLocal: "2025-06-04T19:00",
-    title: "Unity Project Showcase",
-    description: "",
-    location: "Building 22",
-    details: "7:00 PM · Building 22",
-    status: "Draft",
-  },
-];
+function toLocalDateTime(value) {
+  if (!value) {
+    return "";
+  }
 
-export default function ClubManagerActivities() {
-  // The selected activity is edited here; the second sample remains a draft.
-  const [activities, setActivities] = useState(initialActivities);
+  const date = new Date(value);
+  const offset = date.getTimezoneOffset();
+  const local = new Date(date.getTime() - offset * 60 * 1000);
+  return local.toISOString().slice(0, 16);
+}
+
+function blankForm() {
+  return {
+    title: "",
+    description: "",
+    dateTime: "",
+    location: "",
+  };
+}
+
+export default function ClubManagerActivities({ club }) {
+  const [activities, setActivities] = useState([]);
+  const [selectedId, setSelectedId] = useState("");
+  const [form, setForm] = useState(blankForm());
+  const [creating, setCreating] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
 
-  // Auto-dismiss the save confirmation and avoid leaving a timer behind.
+  async function loadActivities() {
+    if (!club?.id) {
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+
+    try {
+      const response = await getActivities();
+      const ownActivities = (response?.data || []).filter(
+        (activity) => String(activity.clubId) === String(club.id)
+      );
+
+      setActivities(ownActivities);
+
+      if (!creating && ownActivities.length > 0) {
+        const next =
+          ownActivities.find((activity) => activity.id === selectedId) ||
+          ownActivities[0];
+        selectActivity(next);
+      }
+    } catch (requestError) {
+      setError(requestError.message || "Could not load club activities.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadActivities();
+  }, [club?.id]);
+
   useEffect(() => {
     if (!saved) {
       return undefined;
     }
 
-    const timer = setTimeout(() => setSaved(false), 5000);
-    return () => clearTimeout(timer);
+    const timer = window.setTimeout(() => setSaved(false), 3000);
+    return () => window.clearTimeout(timer);
   }, [saved]);
 
-  function handleSave(event) {
+  function selectActivity(activity) {
+    setCreating(false);
+    setSelectedId(activity.id);
+    setForm({
+      title: activity.title || "",
+      description: activity.description || "",
+      dateTime: toLocalDateTime(activity.dateTime),
+      location: activity.location || "",
+    });
+    setSaved(false);
+    setError("");
+  }
+
+  function beginCreate() {
+    setCreating(true);
+    setSelectedId("");
+    setForm(blankForm());
+    setSaved(false);
+    setError("");
+  }
+
+  async function handleSave(event) {
     event.preventDefault();
 
-    const formData = new FormData(event.currentTarget);
-    const title = formData.get("title").trim();
-    const description = formData.get("description").trim();
-    const dateTimeLocal = formData.get("dateTime");
-    const location = formData.get("location").trim();
-    // Build the display labels from the same local date value saved by the form.
-    const [year, month] = dateTimeLocal.slice(0, 10).split("-");
-    const date = new Date(dateTimeLocal);
-    const formattedMonth = new Intl.DateTimeFormat("en-US", {
-      month: "short",
-    })
-      .format(new Date(Number(year), Number(month) - 1, 1))
-      .toUpperCase();
-    const formattedDay = dateTimeLocal.slice(8, 10);
-    const formattedTime = new Intl.DateTimeFormat("en-US", {
-      hour: "numeric",
-      minute: "2-digit",
-    }).format(date);
+    setSaving(true);
+    setError("");
+    setSaved(false);
 
-    // Update the selected row while preserving any other listed activities.
-    setActivities((currentActivities) =>
-      currentActivities.map((activity, index) =>
-        index === 0
-          ? {
-              ...activity,
-              day: formattedDay,
-              month: formattedMonth,
-              dateTime: dateTimeLocal.slice(0, 10),
-              dateTimeLocal,
-              title,
-              description,
-              location,
-              details: `${formattedTime} · ${location}`,
-            }
-          : activity
-      )
-    );
-    setSaved(true);
+    const payload = {
+      title: form.title.trim(),
+      description: form.description.trim(),
+      dateTime: new Date(form.dateTime).toISOString(),
+      location: form.location.trim(),
+    };
+
+    try {
+      if (creating) {
+        const response = await createActivity({
+          clubId: club.id,
+          ...payload,
+        });
+
+        setCreating(false);
+        setSelectedId(response?.data?.id || "");
+      } else {
+        await updateActivity(selectedId, payload);
+      }
+
+      setSaved(true);
+      await loadActivities();
+    } catch (requestError) {
+      setError(requestError.message || "Could not save the activity.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleCancel() {
+    if (!selectedId) {
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+
+    try {
+      await cancelActivity(selectedId);
+      setSelectedId("");
+      setForm(blankForm());
+      await loadActivities();
+    } catch (requestError) {
+      setError(requestError.message || "Could not cancel the activity.");
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -91,146 +161,193 @@ export default function ClubManagerActivities() {
       <header className="activities__header">
         <div>
           <h1 className="activities__title">Manage club activities</h1>
-          <p>
-            Create and maintain upcoming Game Development Club activities.
-          </p>
+          <p>Create and maintain upcoming {club?.name || "club"} activities.</p>
         </div>
-        <button type="button" className="activities__create-button">
+        <button
+          type="button"
+          className="activities__create-button"
+          onClick={beginCreate}
+        >
           <span aria-hidden="true">+</span>
           Create activity
         </button>
       </header>
 
+      {error && (
+        <p className="profile-error" role="alert">
+          {error}
+        </p>
+      )}
+
       <div className="activities__layout">
-        {/* The list reflects edits made in the panel beside it. */}
-        <section
-          className="activities__panel"
-          aria-labelledby="activities-list-title"
-        >
+        <section className="activities__panel" aria-labelledby="activities-list-title">
           <h2 className="activities__panel-title" id="activities-list-title">
             Club activities
           </h2>
-          <div className="activities__list">
-            {activities.map((activity, index) => (
-              <article
-                className={
-                  index === 0
-                    ? "activity-card activity-card--selected"
-                    : "activity-card"
-                }
-                key={activity.dateTime}
-              >
-                <time
-                  className="activity-card__date"
-                  dateTime={activity.dateTime}
-                >
-                  <strong>{activity.day}</strong>
-                  <span>{activity.month}</span>
-                </time>
-                <div className="activity-card__details">
-                  <h3 className="activity-card__title">{activity.title}</h3>
-                  <p className="activity-card__meta">{activity.details}</p>
-                </div>
-                <span
-                  className={`activity-card__status activity-card__status--${activity.status.toLowerCase()}`}
-                >
-                  {activity.status}
-                </span>
-              </article>
-            ))}
-          </div>
+
+          {loading ? (
+            <p>Loading activities...</p>
+          ) : activities.length === 0 ? (
+            <p>No active activities yet.</p>
+          ) : (
+            <div className="activities__list">
+              {activities.map((activity) => {
+                const date = new Date(activity.dateTime);
+                return (
+                  <article
+                    className={
+                      activity.id === selectedId
+                        ? "activity-card activity-card--selected"
+                        : "activity-card"
+                    }
+                    key={activity.id}
+                    onClick={() => selectActivity(activity)}
+                  >
+                    <time className="activity-card__date" dateTime={activity.dateTime}>
+                      <strong>{String(date.getDate()).padStart(2, "0")}</strong>
+                      <span>
+                        {date
+                          .toLocaleDateString("en-US", { month: "short" })
+                          .toUpperCase()}
+                      </span>
+                    </time>
+                    <div className="activity-card__details">
+                      <h3 className="activity-card__title">{activity.title}</h3>
+                      <p className="activity-card__meta">
+                        {date.toLocaleTimeString("en-US", {
+                          hour: "numeric",
+                          minute: "2-digit",
+                        })}{" "}
+                        · {activity.location}
+                      </p>
+                    </div>
+                    <span className="activity-card__status activity-card__status--published">
+                      Active
+                    </span>
+                  </article>
+                );
+              })}
+            </div>
+          )}
         </section>
 
-        {/* Keep the editor tied to the selected activity in the list. */}
         <section
           className="activities__panel activities__editor"
           aria-labelledby="activity-editor-title"
         >
           <header className="activities__editor-header">
             <h2 className="activities__editor-title" id="activity-editor-title">
-              Edit activity
+              {creating ? "Create activity" : "Edit activity"}
             </h2>
-            <button type="button" className="activities__cancel-button">
-              Cancel activity
-            </button>
+
+            {!creating && selectedId && (
+              <button
+                type="button"
+                className="activities__cancel-button"
+                onClick={handleCancel}
+                disabled={saving}
+              >
+                Cancel activity
+              </button>
+            )}
           </header>
 
-          <form
-            className="activities__form"
-            onSubmit={handleSave}
-            onChange={() => setSaved(false)}
-          >
-            <div className="activities__field">
-              <label htmlFor="activity-title">Title *</label>
-              <input
-                id="activity-title"
-                name="title"
-                defaultValue={activities[0].title}
-                required
-              />
-            </div>
-
-            <div className="activities__field">
-              <label htmlFor="activity-description">Description *</label>
-              <textarea
-                id="activity-description"
-                name="description"
-                defaultValue={activities[0].description}
-                required
-              />
-            </div>
-
-            <div className="activities__field-row">
+          {creating || selectedId ? (
+            <form className="activities__form" onSubmit={handleSave}>
               <div className="activities__field">
-                <label htmlFor="activity-date-time">Future date &amp; time *</label>
+                <label htmlFor="activity-title">Title *</label>
                 <input
-                  id="activity-date-time"
-                  name="dateTime"
-                  type="datetime-local"
-                  defaultValue={activities[0].dateTimeLocal}
+                  id="activity-title"
+                  value={form.title}
+                  onChange={(event) =>
+                    setForm((current) => ({ ...current, title: event.target.value }))
+                  }
+                  disabled={saving}
                   required
                 />
               </div>
 
               <div className="activities__field">
-                <label htmlFor="activity-location">Location *</label>
-                <input
-                  id="activity-location"
-                  name="location"
-                  defaultValue={activities[0].location}
+                <label htmlFor="activity-description">Description *</label>
+                <textarea
+                  id="activity-description"
+                  value={form.description}
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      description: event.target.value,
+                    }))
+                  }
+                  disabled={saving}
                   required
                 />
               </div>
-            </div>
 
-            <footer className="activities__form-footer">
-              <p>Changes appear in student views.</p>
-              <button type="submit" className="activities__save-button">
-                Save changes
-              </button>
-            </footer>
-          </form>
+              <div className="activities__field-row">
+                <div className="activities__field">
+                  <label htmlFor="activity-date-time">Future date &amp; time *</label>
+                  <input
+                    id="activity-date-time"
+                    type="datetime-local"
+                    value={form.dateTime}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        dateTime: event.target.value,
+                      }))
+                    }
+                    disabled={saving}
+                    required
+                  />
+                </div>
+
+                <div className="activities__field">
+                  <label htmlFor="activity-location">Location *</label>
+                  <input
+                    id="activity-location"
+                    value={form.location}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        location: event.target.value,
+                      }))
+                    }
+                    disabled={saving}
+                    required
+                  />
+                </div>
+              </div>
+
+              <footer className="activities__form-footer">
+                <p>Changes appear in student views.</p>
+                <button
+                  type="submit"
+                  className="activities__save-button"
+                  disabled={saving}
+                >
+                  {saving
+                    ? "Saving..."
+                    : creating
+                      ? "Create activity"
+                      : "Save changes"}
+                </button>
+              </footer>
+            </form>
+          ) : (
+            <p>Select an activity or create a new one.</p>
+          )}
         </section>
       </div>
 
-      {/* Confirm saved changes in a live region that can also be dismissed. */}
       {saved && (
         <div className="activities__toast" role="status" aria-live="polite">
           <span className="activities__toast-icon" aria-hidden="true">
             ✓
           </span>
           <div className="activities__toast-message">
-            <strong>Activity updated</strong>
+            <strong>Activity saved</strong>
             <span>The change is now visible in student activity views.</span>
           </div>
-          <button
-            type="button"
-            className="activities__toast-close"
-            aria-label="Dismiss confirmation"
-            onClick={() => setSaved(false)}
-          >
-            ×
-          </button>
         </div>
       )}
     </section>

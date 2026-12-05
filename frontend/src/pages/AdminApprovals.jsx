@@ -1,124 +1,299 @@
 import { useEffect, useState } from "react";
+import {
+  approveClub,
+  getPendingClubs,
+  rejectClub,
+} from "../services/adminService";
+import { getClubs } from "../services/clubService";
 import "./AdminApprovals.css";
 
+function initials(name = "") {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join("");
+}
+
 export default function AdminApprovals() {
-  // Keep the correction confirmation visible only briefly.
-  const [showCorrectionMessage, setShowCorrectionMessage] = useState(false);
+  const [pendingClubs, setPendingClubs] = useState([]);
+  const [publishedClubs, setPublishedClubs] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [workingId, setWorkingId] = useState(null);
+  const [error, setError] = useState("");
+  const [notification, setNotification] = useState(null);
+
+  async function loadClubs() {
+    setLoading(true);
+    setError("");
+
+    try {
+      const [pendingResponse, clubsResponse] = await Promise.all([
+        getPendingClubs(),
+        getClubs(),
+      ]);
+
+      setPendingClubs(pendingResponse?.data || []);
+      setPublishedClubs(clubsResponse?.data || []);
+    } catch (requestError) {
+      setError(
+        requestError.message ||
+          "Could not load club approvals."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
-    if (!showCorrectionMessage) return undefined;
+    loadClubs();
+  }, []);
 
-    // Clear the confirmation after a short pause, and cancel it on unmount.
+  useEffect(() => {
+    if (!notification) {
+      return undefined;
+    }
+
     const timeoutId = window.setTimeout(
-      () => setShowCorrectionMessage(false),
-      1000,
+      () => setNotification(null),
+      2500
     );
+
     return () => window.clearTimeout(timeoutId);
-  }, [showCorrectionMessage]);
+  }, [notification]);
+
+  async function decide(club, approved) {
+    setWorkingId(club.id);
+    setError("");
+
+    try {
+      if (approved) {
+        await approveClub(club.id);
+      } else {
+        await rejectClub(club.id);
+      }
+
+      setPendingClubs((current) =>
+        current.filter((item) => item.id !== club.id)
+      );
+
+      if (approved) {
+        setPublishedClubs((current) => [
+          ...current,
+          { ...club, status: "approved" },
+        ]);
+      }
+
+      setNotification({
+        title: approved
+          ? "Club approved"
+          : "Club rejected",
+        message: `${club.name} was ${approved ? "approved" : "rejected"}.`,
+      });
+    } catch (requestError) {
+      setError(
+        requestError.message ||
+          "Could not save this club decision."
+      );
+    } finally {
+      setWorkingId(null);
+    }
+  }
 
   return (
     <main className="approvals-page">
       <header className="approvals-header">
-        <h1 className="approvals-title">Club proposals &amp; corrections</h1>
+        <h1 className="approvals-title">
+          Club proposals &amp; approvals
+        </h1>
+
         <p className="approvals-description">
-          Review pending communities and correct permitted club information.
+          Review real pending club proposals and published communities.
         </p>
       </header>
 
-      <section className="proposals-card" aria-labelledby="pending-proposals">
-        {/* Tabs provide a direct jump to the published-club list below. */}
-        <div className="proposals-tab-row">
-          <h2 className="proposals-tab" id="pending-proposals">
-            Pending proposals <span className="proposal-count">0</span>
-          </h2>
+      {error && (
+        <div className="empty-state" role="alert">
+          <strong>Could not load club approvals</strong>
+          <p>{error}</p>
           <button
             type="button"
-            className="proposals-tab-inactive"
-            onClick={() =>
-              document
-                .getElementById("published-clubs")
-                ?.scrollIntoView({ behavior: "smooth", block: "start" })
-            }
+            className="student-button-outline"
+            onClick={loadClubs}
           >
-            Published clubs
+            Try again
           </button>
         </div>
-      </section>
+      )}
 
-      {/* An empty state explains that there is nothing waiting for review. */}
-      <section className="empty-state" role="status">
-        <span className="empty-state-icon" aria-hidden="true">
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <circle cx="10.8" cy="10.8" r="6.8" />
-            <path d="m16 16 4.5 4.5" />
-          </svg>
-        </span>
-        <strong>No proposals awaiting review</strong>
-        <p>All submitted proposals have received a decision.</p>
-      </section>
+      {!error && loading && (
+        <section className="empty-state" role="status">
+          <strong>Loading proposals...</strong>
+        </section>
+      )}
 
-      <section
-        className="published-clubs"
-        id="published-clubs"
-        aria-labelledby="published-clubs-title"
-      >
-        {/* Published clubs can be corrected without entering the proposal queue. */}
-        <header className="published-clubs-header">
-          <h2 id="published-clubs-title">Published clubs</h2>
-          <p>Corrections require a recorded reason.</p>
-        </header>
-        <div className="published-club-row">
-          <span className="published-club-avatar" aria-hidden="true">
-            GD
-          </span>
-          <div className="published-club-details">
-            <strong>Game Development Club</strong>
-            <p>
-              Manager: Sara Mansour · gamedev@clubs.kfupm.edu.sa
-            </p>
-          </div>
-          <button
-            type="button"
-            className="correct-club-button"
-            onClick={() => setShowCorrectionMessage(true)}
+      {!error && !loading && (
+        <>
+          <section
+            className="proposals-card"
+            aria-labelledby="pending-proposals"
           >
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="m15 5 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4Z" />
-            </svg>
-            Correct information
-          </button>
-        </div>
-      </section>
-      {/* Keep the save confirmation dismissible and screen-reader friendly. */}
-      {showCorrectionMessage && (
-        <div className="correction-toast" role="status" aria-live="polite">
-          <span className="correction-toast-check" aria-hidden="true">
+            <div className="proposals-tab-row">
+              <h2
+                className="proposals-tab"
+                id="pending-proposals"
+              >
+                Pending proposals{" "}
+                <span className="proposal-count">
+                  {pendingClubs.length}
+                </span>
+              </h2>
+
+              <button
+                type="button"
+                className="proposals-tab-inactive"
+                onClick={() =>
+                  document
+                    .getElementById("published-clubs")
+                    ?.scrollIntoView({
+                      behavior: "smooth",
+                      block: "start",
+                    })
+                }
+              >
+                Published clubs
+              </button>
+            </div>
+          </section>
+
+          {pendingClubs.length === 0 ? (
+            <section className="empty-state" role="status">
+              <strong>No proposals awaiting review</strong>
+              <p>
+                All submitted club proposals have received a decision.
+              </p>
+            </section>
+          ) : (
+            <section className="published-clubs">
+              {pendingClubs.map((club) => (
+                <div
+                  className="published-club-row"
+                  key={club.id}
+                >
+                  <span
+                    className="published-club-avatar"
+                    aria-hidden="true"
+                  >
+                    {initials(club.name)}
+                  </span>
+
+                  <div className="published-club-details">
+                    <strong>{club.name}</strong>
+                    <p>
+                      {club.description ||
+                        "No description provided."}
+                    </p>
+                  </div>
+
+                  <div className="admin-row-actions">
+                    <button
+                      type="button"
+                      className="student-button-quiet"
+                      disabled={workingId === club.id}
+                      onClick={() => decide(club, false)}
+                    >
+                      Reject
+                    </button>
+
+                    <button
+                      type="button"
+                      className="student-button"
+                      disabled={workingId === club.id}
+                      onClick={() => decide(club, true)}
+                    >
+                      {workingId === club.id
+                        ? "Saving..."
+                        : "Approve"}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </section>
+          )}
+
+          <section
+            className="published-clubs"
+            id="published-clubs"
+            aria-labelledby="published-clubs-title"
+          >
+            <header className="published-clubs-header">
+              <h2 id="published-clubs-title">
+                Published clubs
+              </h2>
+              <p>
+                Approved clubs currently visible to students.
+              </p>
+            </header>
+
+            {publishedClubs.length === 0 ? (
+              <section className="empty-state" role="status">
+                <strong>No published clubs</strong>
+                <p>
+                  Approved clubs will appear here.
+                </p>
+              </section>
+            ) : (
+              publishedClubs.map((club) => (
+                <div
+                  className="published-club-row"
+                  key={club.id}
+                >
+                  <span
+                    className="published-club-avatar"
+                    aria-hidden="true"
+                  >
+                    {initials(club.name)}
+                  </span>
+
+                  <div className="published-club-details">
+                    <strong>{club.name}</strong>
+                    <p>
+                      {club.description ||
+                        club.contactEmail ||
+                        "Published community"}
+                    </p>
+                  </div>
+                </div>
+              ))
+            )}
+          </section>
+        </>
+      )}
+
+      {notification && (
+        <div
+          className="correction-toast"
+          role="status"
+          aria-live="polite"
+        >
+          <span
+            className="correction-toast-check"
+            aria-hidden="true"
+          >
             ✓
           </span>
+
           <div className="correction-toast-message">
-            <strong>Correction saved</strong>
-            <p>The update and reason were recorded.</p>
+            <strong>{notification.title}</strong>
+            <p>{notification.message}</p>
           </div>
+
           <button
             type="button"
             className="correction-toast-close"
             aria-label="Dismiss notification"
-            onClick={() => setShowCorrectionMessage(false)}
+            onClick={() => setNotification(null)}
           >
             ×
           </button>

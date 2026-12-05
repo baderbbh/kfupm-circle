@@ -1,6 +1,12 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Icon from "../components/StudentIcon";
-import { getFirstName, students } from "../data/studentData";
+import { getConnections } from "../services/connectionService";
+import {
+  acceptInvitation,
+  createInvitation,
+  declineInvitation,
+  getInvitations,
+} from "../services/invitationService";
 import "./StudentInvitations.css";
 
 const statusBadges = {
@@ -9,25 +15,48 @@ const statusBadges = {
   declined: { text: "Declined", tone: "student-badge-red" },
 };
 
-// Value for the datetime-local input's minimum, in local time.
 function currentDateTimeValue() {
   const now = new Date();
   now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
   return now.toISOString().slice(0, 16);
 }
 
+function typeLabel(type) {
+  const labels = {
+    personal: "Personal Invitation",
+    club: "Club Invitation",
+    event: "Event Invitation",
+    companion: "Event Companion",
+  };
+  return labels[type] || "Invitation";
+}
+
+function detailText(invitation) {
+  const pieces = [];
+  if (invitation.sender?.name) {
+    pieces.push(`From ${invitation.sender.name}`);
+  }
+  if (invitation.dateTime) {
+    pieces.push(new Date(invitation.dateTime).toLocaleString("en-GB"));
+  }
+  if (invitation.location) {
+    pieces.push(invitation.location);
+  }
+  return pieces.join(" · ") || "Invitation details";
+}
+
 function InvitationRow({ invitation, children }) {
-  const badge = statusBadges[invitation.status];
+  const badge = statusBadges[invitation.status] || statusBadges.pending;
 
   return (
     <div className="student-row">
       <span className="invitations-icon">
-        <Icon name={invitation.type === "Club Invitation" ? "club" : "calendar"} size={16} />
+        <Icon name={invitation.type === "club" ? "club" : "calendar"} size={16} />
       </span>
       <span className="student-row-text">
-        <span className="student-badge invitations-type">{invitation.type}</span>
+        <span className="student-badge invitations-type">{typeLabel(invitation.type)}</span>
         <strong>{invitation.title}</strong>
-        <small>{invitation.detail}</small>
+        <small>{detailText(invitation)}</small>
       </span>
       <span className="student-row-actions">
         {children || <span className={`student-badge ${badge.tone}`}>{badge.text}</span>}
@@ -36,39 +65,66 @@ function InvitationRow({ invitation, children }) {
   );
 }
 
-export default function StudentInvitations({
-  invitations,
-  connections,
-  onRespond,
-  onSimulate,
-  onSendStudySession,
-}) {
+export default function StudentInvitations() {
   const [tab, setTab] = useState("incoming");
+  const [invitations, setInvitations] = useState([]);
+  const [sentInvitations, setSentInvitations] = useState([]);
+  const [connections, setConnections] = useState([]);
   const [recipient, setRecipient] = useState("");
   const [title, setTitle] = useState("");
   const [dateTime, setDateTime] = useState("");
   const [location, setLocation] = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [workingId, setWorkingId] = useState(null);
 
-  const incoming = invitations.filter(
-    (item) => item.direction === "incoming" && item.status === "pending"
-  );
-  const outgoing = invitations.filter((item) => item.direction === "outgoing");
-  const history = invitations.filter(
-    (item) => item.direction === "incoming" && item.status !== "pending"
-  );
+  async function loadPage() {
+    setLoading(true);
+    setError("");
 
-  // Only accepted connections can receive personal invitations.
-  const connected = students.filter(
-    (student) => connections[student.id] && connections[student.id].status === "connected"
-  );
+    try {
+      const [invitationsResponse, connectionsResponse] = await Promise.all([
+        getInvitations(),
+        getConnections(),
+      ]);
 
-  function handleSubmit(event) {
+      setInvitations(Array.isArray(invitationsResponse?.data) ? invitationsResponse.data : []);
+      setConnections(Array.isArray(connectionsResponse?.data) ? connectionsResponse.data : []);
+    } catch (requestError) {
+      setError(requestError.message || "Could not load invitations.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadPage();
+  }, []);
+
+  async function respond(invitation, accept) {
+    setWorkingId(invitation.id);
+    setError("");
+
+    try {
+      if (accept) {
+        await acceptInvitation(invitation.id);
+      } else {
+        await declineInvitation(invitation.id);
+      }
+      await loadPage();
+    } catch (requestError) {
+      setError(requestError.message || "Could not update this invitation.");
+    } finally {
+      setWorkingId(null);
+    }
+  }
+
+  async function handleSubmit(event) {
     event.preventDefault();
-    const student = connected.find((item) => item.id === recipient);
 
-    if (!student || !title.trim() || !dateTime || !location.trim()) {
-      setError("Choose a recipient and enter the session title, date and time, and location.");
+    if (!recipient || !title.trim() || !dateTime || !location.trim()) {
+      setError("Choose a recipient and enter the title, date and time, and location.");
       return;
     }
 
@@ -77,42 +133,39 @@ export default function StudentInvitations({
       return;
     }
 
-    const fullTitle = `${title.trim()} with ${getFirstName(student.name)}`;
-    const duplicate = invitations.some(
-      (item) =>
-        item.direction === "outgoing" &&
-        item.status === "pending" &&
-        item.title.toLowerCase() === fullTitle.toLowerCase()
-    );
-
-    if (duplicate) {
-      setError("A duplicate pending invitation cannot be created.");
-      return;
-    }
-
-    const date = new Date(dateTime);
-    onSendStudySession(student, {
-      title: fullTitle,
-      detail: `${date.toLocaleDateString("en-GB", {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-      })} · ${date.toLocaleTimeString("en-US", {
-        hour: "numeric",
-        minute: "2-digit",
-      })} · ${location.trim()}`,
-    });
-
+    setSending(true);
     setError("");
-    setTitle("");
-    setDateTime("");
-    setLocation("");
-    setTab("outgoing");
+
+    try {
+      const response = await createInvitation({
+        receiverId: recipient,
+        type: "personal",
+        title: title.trim(),
+        dateTime: new Date(dateTime).toISOString(),
+        location: location.trim(),
+      });
+
+      if (response?.data) {
+        setSentInvitations((current) => [response.data, ...current]);
+      }
+
+      setTitle("");
+      setDateTime("");
+      setLocation("");
+      setTab("outgoing");
+    } catch (requestError) {
+      setError(requestError.message || "Could not send this invitation.");
+    } finally {
+      setSending(false);
+    }
   }
+
+  const incoming = invitations.filter((item) => item.status === "pending");
+  const history = invitations.filter((item) => item.status !== "pending");
 
   const tabs = [
     { key: "incoming", label: "Incoming", count: incoming.length },
-    { key: "outgoing", label: "Outgoing", count: outgoing.length },
+    { key: "outgoing", label: "Sent this session", count: sentInvitations.length },
     { key: "history", label: "History", count: history.length },
   ];
 
@@ -121,7 +174,7 @@ export default function StudentInvitations({
       <header className="student-heading">
         <div>
           <h1>Invitations</h1>
-          <p>Manage activity, club, and personal invitations.</p>
+          <p>Manage received invitations and send personal invitations to accepted connections.</p>
         </div>
       </header>
 
@@ -140,35 +193,37 @@ export default function StudentInvitations({
         ))}
       </div>
 
+      {error && (
+        <p className="profile-error" role="alert">
+          {error}
+        </p>
+      )}
+
       <div className="invitations-layout">
         <div>
-          {tab === "incoming" && (
+          {loading ? (
+            <p>Loading invitations...</p>
+          ) : tab === "incoming" ? (
             <section className="student-panel">
-              <header className="student-panel-header">
-                <h2>Incoming</h2>
-              </header>
+              <header className="student-panel-header"><h2>Incoming</h2></header>
               {incoming.length === 0 ? (
-                <div className="student-empty">
-                  <span className="student-empty-icon">
-                    <Icon name="search" />
-                  </span>
-                  <h3>No incoming invitations</h3>
-                  <p>New activity and club invitations will appear here.</p>
-                </div>
+                <div className="student-empty"><h3>No incoming invitations</h3></div>
               ) : (
                 incoming.map((invitation) => (
                   <InvitationRow key={invitation.id} invitation={invitation}>
                     <button
                       type="button"
                       className="student-button-quiet"
-                      onClick={() => onRespond(invitation, false)}
+                      disabled={workingId === invitation.id}
+                      onClick={() => respond(invitation, false)}
                     >
                       Decline
                     </button>
                     <button
                       type="button"
                       className="student-button"
-                      onClick={() => onRespond(invitation, true)}
+                      disabled={workingId === invitation.id}
+                      onClick={() => respond(invitation, true)}
                     >
                       Accept
                     </button>
@@ -176,55 +231,29 @@ export default function StudentInvitations({
                 ))
               )}
             </section>
-          )}
-
-          {tab === "outgoing" && (
+          ) : tab === "outgoing" ? (
             <section className="student-panel">
-              <header className="student-panel-header">
-                <h2>Outgoing</h2>
-              </header>
-              {outgoing.length === 0 ? (
-                <div className="student-empty">
-                  <span className="student-empty-icon">
-                    <Icon name="inbox" />
-                  </span>
-                  <h3>No outgoing invitations</h3>
-                  <p>Invite a companion from an activity or arrange a study session.</p>
-                </div>
+              <header className="student-panel-header"><h2>Sent this session</h2></header>
+              {sentInvitations.length === 0 ? (
+                <div className="student-empty"><h3>No invitations sent in this session</h3></div>
               ) : (
-                outgoing.map((invitation) => (
-                  <InvitationRow key={invitation.id} invitation={invitation}>
-                    {invitation.status === "pending" ? (
-                      <>
-                        <span className="student-badge student-badge-amber">Pending</span>
-                        <button
-                          type="button"
-                          className="student-button-outline"
-                          onClick={() => onSimulate(invitation)}
-                        >
-                          Simulate response
-                        </button>
-                      </>
-                    ) : null}
-                  </InvitationRow>
+                sentInvitations.map((invitation) => (
+                  <InvitationRow key={invitation.id} invitation={invitation} />
                 ))
               )}
-            </section>
-          )}
-
-          {tab === "history" && (
-            <section className="student-panel">
-              <header className="student-panel-header">
-                <h2>History</h2>
-              </header>
-              {history.length === 0 ? (
-                <div className="student-empty">
-                  <span className="student-empty-icon">
-                    <Icon name="inbox" />
-                  </span>
-                  <h3>No past invitations</h3>
-                  <p>Invitations you accept or decline will appear here.</p>
+              <div className="student-info">
+                <Icon name="inbox" />
+                <div>
+                  <strong>Backend limitation</strong>
+                  <small>The backend currently returns received invitations only, so previously sent invitations cannot be reloaded after refresh.</small>
                 </div>
+              </div>
+            </section>
+          ) : (
+            <section className="student-panel">
+              <header className="student-panel-header"><h2>History</h2></header>
+              {history.length === 0 ? (
+                <div className="student-empty"><h3>No past invitations</h3></div>
               ) : (
                 history.map((invitation) => (
                   <InvitationRow key={invitation.id} invitation={invitation} />
@@ -243,15 +272,13 @@ export default function StudentInvitations({
             <select
               id="study-recipient"
               value={recipient}
-              disabled={connected.length === 0}
+              disabled={connections.length === 0 || sending}
               onChange={(event) => setRecipient(event.target.value)}
             >
-              <option value="">
-                {connected.length === 0 ? "No accepted connections" : "Select a connection"}
-              </option>
-              {connected.map((student) => (
-                <option key={student.id} value={student.id}>
-                  {student.name}
+              <option value="">{connections.length === 0 ? "No accepted connections" : "Select a connection"}</option>
+              {connections.map((connection) => (
+                <option key={connection.id} value={connection.student?.id}>
+                  {connection.student?.name}
                 </option>
               ))}
             </select>
@@ -263,6 +290,7 @@ export default function StudentInvitations({
               id="study-title"
               value={title}
               placeholder="SWE 363 exam review"
+              disabled={sending}
               onChange={(event) => setTitle(event.target.value)}
             />
           </div>
@@ -275,6 +303,7 @@ export default function StudentInvitations({
                 type="datetime-local"
                 value={dateTime}
                 min={currentDateTimeValue()}
+                disabled={sending}
                 onChange={(event) => setDateTime(event.target.value)}
               />
             </div>
@@ -284,21 +313,16 @@ export default function StudentInvitations({
                 id="study-location"
                 value={location}
                 placeholder="Library, Room 3B"
+                disabled={sending}
                 onChange={(event) => setLocation(event.target.value)}
               />
             </div>
           </div>
 
-          {error && (
-            <p className="student-form-error" role="alert">
-              {error}
-            </p>
-          )}
-
-          <button type="submit" className="student-button" disabled={connected.length === 0}>
-            Send invitation
+          <button type="submit" className="student-button" disabled={connections.length === 0 || sending}>
+            {sending ? "Sending..." : "Send invitation"}
           </button>
-          <small>Only accepted connections can be invited.</small>
+          <small>Only accepted connections can be selected here.</small>
         </form>
       </div>
     </section>

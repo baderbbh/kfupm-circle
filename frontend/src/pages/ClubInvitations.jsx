@@ -1,221 +1,220 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { getCurrentUser } from "../services/authService";
+import { getActivities } from "../services/activityService";
+import { getClubs } from "../services/clubService";
+import { createInvitation } from "../services/invitationService";
+import { getStudents } from "../services/studentService";
 import "./ClubInvitations.css";
 
-// Only verified students and eligible club activities are offered here.
-const students = [
-  {
-    name: "Ahmed Al-Dossary",
-    option: "Ahmed Al-Dossary · Software Engineering",
-  },
-  {
-    name: "Khalid Al-Qahtani",
-    option: "Khalid Al-Qahtani · Computer Science",
-  },
-];
-
-// These are the invitation types currently available to the manager.
-const invitationTypes = [
-  "Club membership",
-  "Game Development Workshop · 24 May",
-];
-
-// Start the recent list with the latest invitation activity.
-const recentInvitations = [
-  {
-    initials: "FA",
-    name: "Fahad Al-Shehri",
-    invitation: "Unity Project Showcase",
-    status: "Accepted",
-    sentLabel: "",
-  },
-];
+function initials(name = "") {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase();
+}
 
 export default function ClubInvitations() {
-  // Keep the form selection and recent invitation history in sync.
-  const [selectedStudent, setSelectedStudent] = useState(students[0].name);
-  const [selectedInvitationType, setSelectedInvitationType] = useState(
-    invitationTypes[0]
-  );
-  const [invitations, setInvitations] = useState(recentInvitations);
-  const [sentStudent, setSentStudent] = useState("");
-  const selectedFirstName = selectedStudent.split(" ")[0];
-  // A matching pending invite should not be sent twice.
-  const isInvitationPending = invitations.some(
-    (invitation) =>
-      invitation.name === selectedStudent &&
-      invitation.invitation === selectedInvitationType &&
-      invitation.status === "Pending"
-  );
+  const [club, setClub] = useState(null);
+  const [students, setStudents] = useState([]);
+  const [activities, setActivities] = useState([]);
+  const [selectedStudent, setSelectedStudent] = useState("");
+  const [selectedType, setSelectedType] = useState("club");
+  const [selectedActivity, setSelectedActivity] = useState("");
+  const [recent, setRecent] = useState([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
 
-  // The sent confirmation is temporary and should not outlive this screen.
   useEffect(() => {
-    if (!sentStudent) {
-      return undefined;
+    async function loadPage() {
+      setLoading(true);
+      setError("");
+
+      try {
+        const [meResponse, clubsResponse, studentsResponse, activitiesResponse] = await Promise.all([
+          getCurrentUser(),
+          getClubs(),
+          getStudents(),
+          getActivities(),
+        ]);
+
+        const managerId = meResponse?.data?.user?.id;
+        const allClubs = Array.isArray(clubsResponse?.data) ? clubsResponse.data : [];
+        const assignedClub = allClubs.find(
+          (item) => String(item.managerId) === String(managerId)
+        );
+
+        setClub(assignedClub || null);
+        setStudents(Array.isArray(studentsResponse?.data) ? studentsResponse.data : []);
+
+        const allActivities = Array.isArray(activitiesResponse?.data) ? activitiesResponse.data : [];
+        setActivities(
+          assignedClub
+            ? allActivities.filter((activity) => String(activity.clubId) === String(assignedClub.id))
+            : []
+        );
+      } catch (requestError) {
+        setError(requestError.message || "Could not load invitation options.");
+      } finally {
+        setLoading(false);
+      }
     }
 
-    const timeoutId = window.setTimeout(() => setSentStudent(""), 1000);
-    return () => window.clearTimeout(timeoutId);
-  }, [sentStudent]);
+    loadPage();
+  }, []);
 
-  function handleSendInvitation() {
-    if (isInvitationPending) {
+  const selectedActivityData = useMemo(
+    () => activities.find((activity) => activity.id === selectedActivity),
+    [activities, selectedActivity]
+  );
+
+  async function handleSendInvitation() {
+    if (!club || !selectedStudent) {
+      setError("Choose a student first.");
       return;
     }
 
-    const initials = selectedStudent
-      .split(" ")
-      .map((part) => part[0])
-      .join("");
+    if (selectedType === "event" && !selectedActivityData) {
+      setError("Choose an activity first.");
+      return;
+    }
 
-    // Put the newest invitation first so it appears at the top of the history.
-    setInvitations((currentInvitations) => [
-      {
-        initials,
-        name: selectedStudent,
-        invitation: selectedInvitationType,
-        status: "Pending",
-        sentLabel: "Sent today",
-      },
-      ...currentInvitations,
-    ]);
-    setSentStudent(selectedFirstName);
+    setSending(true);
+    setError("");
+
+    try {
+      const payload = selectedType === "club"
+        ? {
+            receiverId: selectedStudent,
+            type: "club",
+            clubId: club.id,
+            title: `Invitation to join ${club.name}`,
+          }
+        : {
+            receiverId: selectedStudent,
+            type: "event",
+            activityId: selectedActivityData.id,
+            title: selectedActivityData.title,
+            dateTime: selectedActivityData.dateTime,
+            location: selectedActivityData.location,
+          };
+
+      const response = await createInvitation(payload);
+      if (response?.data) {
+        setRecent((current) => [response.data, ...current]);
+      }
+    } catch (requestError) {
+      setError(requestError.message || "Could not send this invitation.");
+    } finally {
+      setSending(false);
+    }
+  }
+
+  if (loading) {
+    return <p>Loading invitation options...</p>;
   }
 
   return (
     <section className="club-invitations">
       <header className="club-invitations-heading">
         <h1>Invite students</h1>
-        <p>
-          Invite verified students to the club or an eligible upcoming activity.
-        </p>
+        <p>Invite students to your assigned club or one of its active activities.</p>
       </header>
 
-      <div className="club-invitations-layout">
-        {/* The selected student and invitation type determine eligibility. */}
-        <div className="club-invitations-fields">
-          <div className="club-invitations-field">
-            <label htmlFor="invitation-student">Verified student *</label>
-            <select
-              id="invitation-student"
-              name="student"
-              value={selectedStudent}
-              onChange={(event) => setSelectedStudent(event.target.value)}
-              required
-            >
-              {students.map((student) => (
-                <option key={student.name} value={student.name}>
-                  {student.option}
-                </option>
-              ))}
-            </select>
-          </div>
+      {error && <p className="profile-error" role="alert">{error}</p>}
 
-          <div className="club-invitations-field">
-            <label htmlFor="invitation-type">Invitation type *</label>
-            <select
-              id="invitation-type"
-              name="invitationType"
-              value={selectedInvitationType}
-              onChange={(event) =>
-                setSelectedInvitationType(event.target.value)
-              }
-              required
-            >
-              {invitationTypes.map((invitationType) => (
-                <option key={invitationType} value={invitationType}>
-                  {invitationType}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div
-            className="club-invitations-eligibility"
-            aria-live="polite"
-            aria-label="Eligibility checked"
-          >
-            <span
-              className="club-invitations-eligibility-check"
-              aria-hidden="true"
-            >
-              ✓
-            </span>
-            <div>
-              <strong>Eligibility checked</strong>
-              <p>
-                {selectedFirstName} is verified and is not currently a club
-                member. Cancelled and past activities are excluded.
-              </p>
-            </div>
-          </div>
-
-          <footer className="club-invitations-footer">
-            <p>Duplicate pending invitations are blocked.</p>
-            <button
-              type="button"
-              onClick={handleSendInvitation}
-              disabled={isInvitationPending}
-            >
-              {isInvitationPending ? "Invitation pending" : "Send invitation"}
-            </button>
-          </footer>
+      {!club ? (
+        <div className="student-empty">
+          <h3>No assigned club</h3>
+          <p>This manager account is not assigned to an approved club.</p>
         </div>
-
-        <section
-          className="club-invitations-recent"
-          aria-labelledby="club-invitations-recent-title"
-        >
-          {/* New invitations are added to the top of this recent list. */}
-          <h2 id="club-invitations-recent-title">Recent invitations</h2>
-          <ul className="club-invitations-recent-list">
-            {invitations.map((invitation) => (
-              <li
-                className="club-invitations-recent-item"
-                key={`${invitation.name}-${invitation.invitation}`}
+      ) : (
+        <div className="club-invitations-layout">
+          <div className="club-invitations-fields">
+            <div className="club-invitations-field">
+              <label htmlFor="invitation-student">Student *</label>
+              <select
+                id="invitation-student"
+                value={selectedStudent}
+                disabled={sending}
+                onChange={(event) => setSelectedStudent(event.target.value)}
               >
-                <span
-                  className="club-invitations-avatar"
-                  aria-hidden="true"
-                >
-                  {invitation.initials}
-                </span>
-                <span className="club-invitations-recent-details">
-                  <strong>{invitation.name}</strong>
-                  <small>
-                    {invitation.invitation}
-                    {invitation.sentLabel && ` · ${invitation.sentLabel}`}
-                  </small>
-                </span>
-                <span
-                  className={`club-invitations-status ${invitation.status.toLowerCase()}`}
-                >
-                  {invitation.status}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
+                <option value="">Select a student</option>
+                {students.map((student) => (
+                  <option key={student.id} value={student.id}>
+                    {student.name}
+                  </option>
+                ))}
+              </select>
+            </div>
 
-      {/* Let the manager know who received the invitation. */}
-      {sentStudent && (
-        <div className="club-invitations-toast" role="status">
-          <span className="club-invitations-toast-check" aria-hidden="true">
-            ✓
-          </span>
-          <span>
-            <strong>Invitation sent</strong>
-            <small>
-              {sentStudent} will see it in their Invitations view.
-            </small>
-          </span>
-          <button
-            type="button"
-            aria-label="Dismiss invitation confirmation"
-            onClick={() => setSentStudent("")}
-          >
-            ×
-          </button>
+            <div className="club-invitations-field">
+              <label htmlFor="invitation-type">Invitation type *</label>
+              <select
+                id="invitation-type"
+                value={selectedType}
+                disabled={sending}
+                onChange={(event) => {
+                  setSelectedType(event.target.value);
+                  setSelectedActivity("");
+                }}
+              >
+                <option value="club">Club membership</option>
+                <option value="event">Club activity</option>
+              </select>
+            </div>
+
+            {selectedType === "event" && (
+              <div className="club-invitations-field">
+                <label htmlFor="invitation-activity">Activity *</label>
+                <select
+                  id="invitation-activity"
+                  value={selectedActivity}
+                  disabled={sending}
+                  onChange={(event) => setSelectedActivity(event.target.value)}
+                >
+                  <option value="">Select an activity</option>
+                  {activities.map((activity) => (
+                    <option key={activity.id} value={activity.id}>
+                      {activity.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <footer className="club-invitations-footer">
+              <p>Duplicate pending invitations are blocked by the backend.</p>
+              <button type="button" onClick={handleSendInvitation} disabled={sending || !selectedStudent}>
+                {sending ? "Sending..." : "Send invitation"}
+              </button>
+            </footer>
+          </div>
+
+          <section className="club-invitations-recent" aria-labelledby="club-invitations-recent-title">
+            <h2 id="club-invitations-recent-title">Sent this session</h2>
+            <ul className="club-invitations-recent-list">
+              {recent.map((invitation) => {
+                const student = students.find((item) => item.id === invitation.receiverId);
+                return (
+                  <li className="club-invitations-recent-item" key={invitation.id}>
+                    <span className="club-invitations-avatar" aria-hidden="true">
+                      {initials(student?.name)}
+                    </span>
+                    <span className="club-invitations-recent-details">
+                      <strong>{student?.name || "Student"}</strong>
+                      <small>{invitation.title}</small>
+                    </span>
+                    <span className="club-invitations-status pending">Pending</span>
+                  </li>
+                );
+              })}
+            </ul>
+            {recent.length === 0 && <p>No invitations sent in this session.</p>}
+          </section>
         </div>
       )}
     </section>

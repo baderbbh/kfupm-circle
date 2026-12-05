@@ -1,82 +1,71 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  deleteUser,
+  getUsers,
+  updateUserStatus,
+} from "../services/adminService";
+import {
+  getCurrentUser,
+} from "../services/authService";
 import "./ProfileSetup.css";
 import "./Home.css";
 import "./AdminHome.css";
 import AdminApprovals from "./AdminApprovals";
 import AdminCategories from "./AdminCategories";
 import AdminActivities from "./AdminActivities";
-import AdminReports, { startingReports } from "./AdminReports";
+import AdminReports from "./AdminReports";
 
-// Seed the account table with representative student and admin records.
-const students = [
-  {
-    id: 1,
-    initials: "AA",
-    name: "Ahmed Al-Dossary",
-    email: "ahmed@kfupm.edu.sa",
-    major: "Software Engineering",
-    verified: true,
-    status: "Active",
-    lastActive: "Today",
-  },
-  {
-    id: 2,
-    initials: "NA",
-    name: "Noor Al-Salem",
-    email: "admin@kfupm.edu.sa",
-    major: "Information Systems",
-    verified: true,
-    status: "Administrator",
-    lastActive: "Now",
-    isCurrentUser: true,
-  },
-  {
-    id: 3,
-    initials: "OH",
-    name: "Omar Al-Harbi",
-    email: "omar@kfupm.edu.sa",
-    major: "Computer Science",
-    verified: false,
-    status: "Active",
-    lastActive: "14 May",
-  },
-  {
-    id: 4,
-    initials: "LN",
-    name: "Lina Nasser",
-    email: "lina@kfupm.edu.sa",
-    major: "Information Systems",
-    verified: true,
-    status: "Active",
-    lastActive: "Yesterday",
-  },
-];
-
-// Labels and icons drive the administrator's primary section navigation.
 const navigation = [
-  { label: "Student Accounts", icon: "people" },
-  { label: "Club Approvals", icon: "club" },
-  { label: "Categories", icon: "dots" },
-  { label: "Activities", icon: "calendar" },
-  { label: "Reports", icon: "flag" },
+  {
+    label: "Student Accounts",
+    icon: "people",
+    section: "accounts",
+  },
+  {
+    label: "Club Approvals",
+    icon: "club",
+    section: "approvals",
+  },
+  {
+    label: "Categories",
+    icon: "dots",
+    section: "categories",
+  },
+  {
+    label: "Activities",
+    icon: "calendar",
+    section: "activities",
+  },
+  {
+    label: "Reports",
+    icon: "flag",
+    section: "reports",
+  },
 ];
 
 function Icon({ name }) {
-  // Centralize the path data so buttons can share the same SVG treatment.
   const paths = {
     people:
       "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
     club: "M3 10 12 3l9 7v11h-6v-7H9v7H3Z",
     dots: "M5 12h.01M12 12h.01M19 12h.01",
-    calendar: "M5 3v4M19 3v4M3 10h18M3 5h18v16H3Z",
+    calendar:
+      "M5 3v4M19 3v4M3 10h18M3 5h18v16H3Z",
     flag: "M5 21V3h14l-3 5 3 5H5",
     bell:
       "M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4",
     search:
       "M21 21l-5-5M10 17a7 7 0 1 0 0-14 7 7 0 0 0 0 14",
     edit: "m16 3 5 5-12 12-6 1 1-6ZM14 5l5 5",
-    delete: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7",
-    logout: "M9 4H4v16h5M14 8l4 4-4 4M8 12h10",
+    delete:
+      "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7",
+    logout:
+      "M9 4H4v16h5M14 8l4 4-4 4M8 12h10",
   };
 
   return (
@@ -96,175 +85,392 @@ function Icon({ name }) {
   );
 }
 
-export default function AdminHome({ onSignOut }) {
-  // Keep the account list and section-specific UI state at the page level.
-  const [accounts, setAccounts] = useState(students);
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("all");
-  const [activeSection, setActiveSection] = useState("accounts");
-  const [reports, setReports] = useState(startingReports);
-  const [studentToDelete, setStudentToDelete] = useState(null);
-  const [notification, setNotification] = useState(null);
-  const deleteTriggerRef = useRef(null);
+function getInitials(name = "") {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) =>
+      part.charAt(0).toUpperCase()
+    )
+    .join("");
+}
 
-  const searchText = search.trim().toLowerCase();
+function formatDate(value) {
+  if (!value) {
+    return "—";
+  }
 
-  // Apply both filters to the same list so they can be combined naturally.
-  const filteredStudents = accounts.filter((student) => {
-    const matchesSearch =
-      student.name.toLowerCase().includes(searchText) ||
-      student.email.toLowerCase().includes(searchText);
+  return new Date(value).toLocaleDateString(
+    "en-GB",
+    {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }
+  );
+}
 
-    const matchesStatus =
-      status === "all" || student.status === status;
+export default function AdminHome({
+  onSignOut,
+}) {
+  const [accounts, setAccounts] =
+    useState([]);
 
-    return matchesSearch && matchesStatus;
-  });
-  const openReportCount = reports.filter(
-    (report) => report.status === "Open",
-  ).length;
+  const [currentUser, setCurrentUser] =
+    useState(null);
 
-  // Restore focus to the delete button after the dialog closes.
-  const closeDeleteDialog = useCallback(() => {
-    setStudentToDelete(null);
-    // Return focus to the row action that opened the dialog.
-    deleteTriggerRef.current?.focus();
-  }, []);
+  const [search, setSearch] =
+    useState("");
+
+  const [status, setStatus] =
+    useState("all");
+
+  const [
+    activeSection,
+    setActiveSection,
+  ] = useState("accounts");
+
+  const [
+    openReportCount,
+    setOpenReportCount,
+  ] = useState(0);
+
+  const [
+    studentToDelete,
+    setStudentToDelete,
+  ] = useState(null);
+
+  const [notification, setNotification] =
+    useState(null);
+
+  const [loading, setLoading] =
+    useState(true);
+
+  const [error, setError] =
+    useState("");
+
+  const [workingId, setWorkingId] =
+    useState(null);
+
+  const deleteTriggerRef =
+    useRef(null);
+
+  const loadAccounts =
+    useCallback(async () => {
+      setLoading(true);
+      setError("");
+
+      try {
+        const [usersResponse, meResponse] =
+          await Promise.all([
+            getUsers(
+              status === "all"
+                ? {}
+                : { status }
+            ),
+            getCurrentUser(),
+          ]);
+
+        setAccounts(
+          usersResponse?.data || []
+        );
+
+        setCurrentUser(
+          meResponse?.data?.user ||
+            meResponse?.data ||
+            null
+        );
+      } catch (requestError) {
+        setAccounts([]);
+        setError(
+          requestError.message ||
+            "Could not load administrator data."
+        );
+      } finally {
+        setLoading(false);
+      }
+    }, [status]);
 
   useEffect(() => {
-    if (!notification) return undefined;
-
-    // Success messages are temporary; clear their timer if the view changes.
-    const timeoutId = window.setTimeout(() => setNotification(null), 1000);
-    return () => window.clearTimeout(timeoutId);
-  }, [notification]);
-
-  function confirmDeletion() {
-    if (!studentToDelete) return;
-
-    setAccounts((currentAccounts) =>
-      currentAccounts.filter((student) => student.id !== studentToDelete.id),
-    );
-    setNotification({
-      title: "Account removed",
-      message: `${studentToDelete.name} no longer appears in active accounts.`,
-    });
-    setStudentToDelete(null);
-  }
-
-  function showCorrectionSaved() {
-    setNotification({
-      title: "Correction saved",
-      message: "A reason was recorded in the administrative audit log.",
-    });
-  }
-
-  // Reset account dialogs and messages when switching to another admin area.
-  function openApprovals() {
-    setActiveSection("approvals");
-    // Clear dialog and toast state when leaving the account list.
-    setStudentToDelete(null);
-    setNotification(null);
-  }
-
-  function openCategories() {
-    setActiveSection("categories");
-    setStudentToDelete(null);
-    setNotification(null);
-  }
-
-  function openActivities() {
-    setActiveSection("activities");
-    setStudentToDelete(null);
-    setNotification(null);
-  }
+    loadAccounts();
+  }, [loadAccounts]);
 
   useEffect(() => {
-    if (!studentToDelete) return undefined;
-
-    // Keep Escape handling scoped to the lifetime of the delete dialog.
-    function handleEscape(event) {
-      if (event.key === "Escape") closeDeleteDialog();
+    if (!notification) {
+      return undefined;
     }
 
-    document.addEventListener("keydown", handleEscape);
-    return () => document.removeEventListener("keydown", handleEscape);
-  }, [studentToDelete, closeDeleteDialog]);
+    const timeoutId =
+      window.setTimeout(
+        () =>
+          setNotification(null),
+        2500
+      );
+
+    return () =>
+      window.clearTimeout(timeoutId);
+  }, [notification]);
+
+  const closeDeleteDialog =
+    useCallback(() => {
+      setStudentToDelete(null);
+      deleteTriggerRef.current?.focus();
+    }, []);
+
+  useEffect(() => {
+    if (!studentToDelete) {
+      return undefined;
+    }
+
+    function handleEscape(event) {
+      if (event.key === "Escape") {
+        closeDeleteDialog();
+      }
+    }
+
+    document.addEventListener(
+      "keydown",
+      handleEscape
+    );
+
+    return () =>
+      document.removeEventListener(
+        "keydown",
+        handleEscape
+      );
+  }, [
+    studentToDelete,
+    closeDeleteDialog,
+  ]);
+
+  const searchText =
+    search.trim().toLowerCase();
+
+  const filteredAccounts =
+    accounts.filter((account) => {
+      if (!searchText) {
+        return true;
+      }
+
+      return (
+        account.name
+          ?.toLowerCase()
+          .includes(searchText) ||
+        account.email
+          ?.toLowerCase()
+          .includes(searchText)
+      );
+    });
+
+  async function toggleStatus(account) {
+    if (
+      !account ||
+      account.id === currentUser?.id
+    ) {
+      return;
+    }
+
+    setWorkingId(account.id);
+    setError("");
+
+    try {
+      const nextStatus =
+        account.accountStatus ===
+        "suspended"
+          ? "active"
+          : "suspended";
+
+      const response =
+        await updateUserStatus(
+          account.id,
+          nextStatus
+        );
+
+      const updated =
+        response?.data;
+
+      if (updated) {
+        setAccounts((current) =>
+          current.map((item) =>
+            item.id === updated.id
+              ? updated
+              : item
+          )
+        );
+      }
+
+      setNotification({
+        title:
+          nextStatus === "suspended"
+            ? "Account suspended"
+            : "Account reactivated",
+        message:
+          `${account.name}'s account status was updated.`,
+      });
+    } catch (requestError) {
+      setError(
+        requestError.message ||
+          "Could not update this account."
+      );
+    } finally {
+      setWorkingId(null);
+    }
+  }
+
+  async function confirmDeletion() {
+    if (!studentToDelete) {
+      return;
+    }
+
+    setWorkingId(
+      studentToDelete.id
+    );
+    setError("");
+
+    try {
+      await deleteUser(
+        studentToDelete.id
+      );
+
+      setAccounts((current) =>
+        current.filter(
+          (account) =>
+            account.id !==
+            studentToDelete.id
+        )
+      );
+
+      setNotification({
+        title: "Account removed",
+        message:
+          `${studentToDelete.name}'s account was deleted.`,
+      });
+
+      setStudentToDelete(null);
+    } catch (requestError) {
+      setError(
+        requestError.message ||
+          "Could not delete this account."
+      );
+    } finally {
+      setWorkingId(null);
+    }
+  }
+
+  const sectionTitle =
+    activeSection === "accounts"
+      ? "Student Accounts"
+      : activeSection === "approvals"
+        ? "Club Proposals and Corrections"
+        : activeSection ===
+            "categories"
+          ? "Category Management"
+          : activeSection ===
+              "activities"
+            ? "Platform Activities"
+            : "Reports and Moderation";
 
   return (
     <div className="home-wrapper">
       <main className="profile-page home-page admin-page">
         <aside className="profile-sidebar">
           <div className="profile-brand">
-            <span className="profile-logo">K</span>
+            <span className="profile-logo">
+              K
+            </span>
+
             <div>
-              <strong>KFUPM Circle</strong>
-              <p>Campus connections</p>
+              <strong>
+                KFUPM Circle
+              </strong>
+              <p>
+                Campus connections
+              </p>
             </div>
           </div>
 
           <div className="admin-workspace">
-            <span>ADMINISTRATION</span>
-            <strong>Platform workspace</strong>
+            <span>
+              ADMINISTRATION
+            </span>
+            <strong>
+              Platform workspace
+            </strong>
           </div>
 
           <nav
             className="profile-navigation admin-navigation"
             aria-label="Administrator navigation"
           >
-            {/* Mark only the current section and show its open-report count. */}
-            {navigation.map((item, index) => (
-              <button
-                key={item.label}
-                type="button"
-                className={
-                  (index === 0 && activeSection === "accounts") ||
-                  (index === 1 && activeSection === "approvals") ||
-                  (index === 2 && activeSection === "categories") ||
-                  (index === 3 && activeSection === "activities") ||
-                  (index === 4 && activeSection === "reports")
-                    ? "home-nav-active"
-                    : ""
-                }
-                aria-current={
-                  (index === 0 && activeSection === "accounts") ||
-                  (index === 1 && activeSection === "approvals") ||
-                  (index === 2 && activeSection === "categories") ||
-                  (index === 3 && activeSection === "activities") ||
-                  (index === 4 && activeSection === "reports")
-                    ? "page"
-                    : undefined
-                }
-                disabled={index > 4}
-                onClick={
-                  index === 0
-                    ? () => setActiveSection("accounts")
-                    : index === 1
-                      ? openApprovals
-                      : index === 2
-                        ? openCategories
-                        : index === 3
-                          ? openActivities
-                          : index === 4
-                            ? () => setActiveSection("reports")
-                            : undefined
-                }
-              >
-                <Icon name={item.icon} />
-                {item.label}
-                {item.label === "Reports" && openReportCount > 0 && (
-                  <span className="admin-report-count">{openReportCount}</span>
-                )}
-              </button>
-            ))}
+            {navigation.map((item) => {
+              const isActive =
+                activeSection ===
+                item.section;
+
+              return (
+                <button
+                  key={item.section}
+                  type="button"
+                  className={
+                    isActive
+                      ? "home-nav-active"
+                      : ""
+                  }
+                  aria-current={
+                    isActive
+                      ? "page"
+                      : undefined
+                  }
+                  onClick={() => {
+                    setActiveSection(
+                      item.section
+                    );
+                    setStudentToDelete(
+                      null
+                    );
+                    setNotification(
+                      null
+                    );
+                  }}
+                >
+                  <Icon
+                    name={item.icon}
+                  />
+
+                  {item.label}
+
+                  {item.section ===
+                    "reports" &&
+                    openReportCount >
+                      0 && (
+                      <span className="admin-report-count">
+                        {
+                          openReportCount
+                        }
+                      </span>
+                    )}
+                </button>
+              );
+            })}
           </nav>
 
           <div className="profile-user">
-            <span className="profile-avatar">NA</span>
+            <span className="profile-avatar">
+              {getInitials(
+                currentUser?.name ||
+                  "Admin"
+              )}
+            </span>
+
             <div>
-              <strong>Noor Al-Salem</strong>
+              <strong>
+                {currentUser?.name ||
+                  "Administrator"}
+              </strong>
               <p>Administrator</p>
             </div>
+
             <button
               type="button"
               className="home-logout"
@@ -279,18 +485,12 @@ export default function AdminHome({ onSignOut }) {
         <div className="profile-main">
           <header className="profile-header">
             <div>
-              <span>Administration</span>
+              <span>
+                Administration
+              </span>
               {" / "}
               <strong>
-                {activeSection === "accounts"
-                  ? "Student Accounts"
-                  : activeSection === "approvals"
-                    ? "Club Proposals and Corrections"
-                    : activeSection === "categories"
-                      ? "Category Management"
-                      : activeSection === "activities"
-                        ? "Platform Activities"
-                        : "Reports and Moderation"}
+                {sectionTitle}
               </strong>
             </div>
 
@@ -303,179 +503,320 @@ export default function AdminHome({ onSignOut }) {
               >
                 <Icon name="bell" />
               </button>
+
               <span className="verified-badge">
                 ● Verified account
               </span>
             </div>
           </header>
 
-          {activeSection === "accounts" ? (
+          {activeSection ===
+          "accounts" ? (
             <div className="home-content">
               <div className="home-welcome">
                 <div>
-                  <h1>Student accounts</h1>
+                  <h1>
+                    Student accounts
+                  </h1>
+
                   <p className="home-description">
-                    View and correct permitted account information.
-                    Private credentials and conversations are never shown.
+                    Review real platform
+                    accounts and manage
+                    account status.
                   </p>
                 </div>
               </div>
 
-            {/* Search and status filters can be used together. */}
-            <div className="admin-filters">
-              <div className="admin-search">
-                <Icon name="search" />
-                <input
-                  type="search"
-                  aria-label="Search by student name or university email"
-                  placeholder="Search by student name or university email"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                />
+              <div className="admin-filters">
+                <div className="admin-search">
+                  <Icon name="search" />
+
+                  <input
+                    type="search"
+                    aria-label="Search by name or email"
+                    placeholder="Search by name or email"
+                    value={search}
+                    onChange={(event) =>
+                      setSearch(
+                        event.target.value
+                      )
+                    }
+                  />
+                </div>
+
+                <select
+                  aria-label="Filter by account status"
+                  value={status}
+                  onChange={(event) =>
+                    setStatus(
+                      event.target.value
+                    )
+                  }
+                >
+                  <option value="all">
+                    All statuses
+                  </option>
+                  <option value="active">
+                    Active
+                  </option>
+                  <option value="suspended">
+                    Suspended
+                  </option>
+                </select>
               </div>
 
-              <select
-                aria-label="Filter by account status"
-                value={status}
-                onChange={(event) => setStatus(event.target.value)}
-              >
-                <option value="all">All statuses</option>
-                <option value="Active">Active</option>
-                <option value="Administrator">Administrator</option>
-              </select>
-            </div>
+              {error && (
+                <div
+                  className="admin-empty"
+                  role="alert"
+                >
+                  <p>{error}</p>
 
-            {/* A focusable region lets keyboard users scroll the table if needed. */}
-            <div
-              className="admin-table-wrapper"
-              role="region"
-              aria-label="Student accounts table"
-              tabIndex={0}
-            >
-              <table className="admin-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Student</th>
-                    <th scope="col">Major</th>
-                    <th scope="col">Verification</th>
-                    <th scope="col">Account status</th>
-                    <th scope="col">Last active</th>
-                    <th scope="col">
-                      <span className="admin-sr-only">Actions</span>
-                    </th>
-                  </tr>
-                </thead>
+                  <button
+                    type="button"
+                    className="student-button-outline"
+                    onClick={
+                      loadAccounts
+                    }
+                  >
+                    Try again
+                  </button>
+                </div>
+              )}
 
-                <tbody>
-                  {filteredStudents.map((student) => (
-                    <tr key={student.id}>
-                      <td>
-                        <div className="admin-student">
-                          <span className="profile-avatar">
-                            {student.initials}
-                          </span>
-                          <div>
-                            <strong>{student.name}</strong>
-                            <span className="admin-student-email">
-                              {student.email}
+              {!error &&
+                loading && (
+                  <p className="admin-empty">
+                    Loading accounts...
+                  </p>
+                )}
+
+              {!error &&
+                !loading && (
+                  <div
+                    className="admin-table-wrapper"
+                    role="region"
+                    aria-label="Platform accounts table"
+                    tabIndex={0}
+                  >
+                    <table className="admin-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">
+                            Account
+                          </th>
+                          <th scope="col">
+                            Role
+                          </th>
+                          <th scope="col">
+                            Verification
+                          </th>
+                          <th scope="col">
+                            Status
+                          </th>
+                          <th scope="col">
+                            Updated
+                          </th>
+                          <th scope="col">
+                            <span className="admin-sr-only">
+                              Actions
                             </span>
-                          </div>
-                        </div>
-                      </td>
+                          </th>
+                        </tr>
+                      </thead>
 
-                      <td>{student.major}</td>
+                      <tbody>
+                        {filteredAccounts.map(
+                          (account) => {
+                            const isSelf =
+                              account.id ===
+                              currentUser?.id;
 
-                      <td>
-                        <span
-                          className={
-                            student.verified
-                              ? "admin-badge"
-                              : "admin-badge admin-unverified"
+                            return (
+                              <tr
+                                key={
+                                  account.id
+                                }
+                              >
+                                <td>
+                                  <div className="admin-student">
+                                    <span className="profile-avatar">
+                                      {getInitials(
+                                        account.name
+                                      )}
+                                    </span>
+
+                                    <div>
+                                      <strong>
+                                        {
+                                          account.name
+                                        }
+                                      </strong>
+
+                                      <span className="admin-student-email">
+                                        {
+                                          account.email
+                                        }
+                                      </span>
+                                    </div>
+                                  </div>
+                                </td>
+
+                                <td>
+                                  {
+                                    account.role
+                                  }
+                                </td>
+
+                                <td>
+                                  <span
+                                    className={
+                                      account.isVerified
+                                        ? "admin-badge"
+                                        : "admin-badge admin-unverified"
+                                    }
+                                  >
+                                    {account.isVerified
+                                      ? "Verified"
+                                      : "Unverified"}
+                                  </span>
+                                </td>
+
+                                <td>
+                                  <span
+                                    className={
+                                      account.accountStatus ===
+                                      "suspended"
+                                        ? "admin-badge admin-unverified"
+                                        : "admin-badge"
+                                    }
+                                  >
+                                    {isSelf
+                                      ? `${account.accountStatus} · You`
+                                      : account.accountStatus}
+                                  </span>
+                                </td>
+
+                                <td>
+                                  {formatDate(
+                                    account.updatedAt ||
+                                      account.createdAt
+                                  )}
+                                </td>
+
+                                <td>
+                                  {isSelf ? (
+                                    <span className="admin-self-note">
+                                      Own account protected
+                                    </span>
+                                  ) : (
+                                    <div className="admin-row-actions">
+                                      <button
+                                        type="button"
+                                        className="home-icon-button"
+                                        disabled={
+                                          workingId ===
+                                          account.id
+                                        }
+                                        aria-label={
+                                          account.accountStatus ===
+                                          "suspended"
+                                            ? `Reactivate ${account.name}`
+                                            : `Suspend ${account.name}`
+                                        }
+                                        title={
+                                          account.accountStatus ===
+                                          "suspended"
+                                            ? "Reactivate account"
+                                            : "Suspend account"
+                                        }
+                                        onClick={() =>
+                                          toggleStatus(
+                                            account
+                                          )
+                                        }
+                                      >
+                                        <Icon name="edit" />
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        className="home-icon-button"
+                                        disabled={
+                                          workingId ===
+                                          account.id
+                                        }
+                                        aria-label={`Delete ${account.name}`}
+                                        onClick={(
+                                          event
+                                        ) => {
+                                          deleteTriggerRef.current =
+                                            event.currentTarget;
+                                          setNotification(
+                                            null
+                                          );
+                                          setStudentToDelete(
+                                            account
+                                          );
+                                        }}
+                                      >
+                                        <Icon name="delete" />
+                                      </button>
+                                    </div>
+                                  )}
+                                </td>
+                              </tr>
+                            );
                           }
-                        >
-                          {student.verified ? "Verified" : "Unverified"}
-                        </span>
-                      </td>
-
-                      <td>
-                        <span
-                          className={
-                            student.isCurrentUser
-                              ? "admin-badge admin-current-user"
-                              : "admin-badge"
-                          }
-                        >
-                          {student.isCurrentUser
-                            ? "Administrator · You"
-                            : student.status}
-                        </span>
-                      </td>
-
-                      <td>{student.lastActive}</td>
-
-                      <td>
-                        {/* The signed-in administrator cannot remove their own account here. */}
-                        {student.isCurrentUser ? (
-                          <span className="admin-self-note">
-                            Self-deletion blocked
-                          </span>
-                        ) : (
-                          <div className="admin-row-actions">
-                            <button
-                              type="button"
-                              className="home-icon-button"
-                              aria-label={`Edit ${student.name}`}
-                              onClick={showCorrectionSaved}
-                            >
-                              <Icon name="edit" />
-                            </button>
-                            <button
-                              type="button"
-                              className="home-icon-button"
-                              aria-label={`Delete ${student.name}`}
-                              onClick={(event) => {
-                                deleteTriggerRef.current = event.currentTarget;
-                                setNotification(null);
-                                setStudentToDelete(student);
-                              }}
-                            >
-                              <Icon name="delete" />
-                            </button>
-                          </div>
                         )}
-                      </td>
-                    </tr>
-                  ))}
 
-                  {filteredStudents.length === 0 && (
-                    <tr>
-                      <td colSpan={6} className="admin-empty">
-                        No accounts match your search.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+                        {filteredAccounts.length ===
+                          0 && (
+                          <tr>
+                            <td
+                              colSpan={6}
+                              className="admin-empty"
+                            >
+                              No accounts
+                              match your
+                              filters.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
             </div>
-            </div>
-          ) : activeSection === "approvals" ? (
+          ) : activeSection ===
+            "approvals" ? (
             <AdminApprovals />
-          ) : activeSection === "categories" ? (
+          ) : activeSection ===
+            "categories" ? (
             <AdminCategories />
-          ) : activeSection === "activities" ? (
+          ) : activeSection ===
+            "activities" ? (
             <AdminActivities />
           ) : (
-            <AdminReports reports={reports} setReports={setReports} />
+            <AdminReports
+              onCountChange={
+                setOpenReportCount
+              }
+            />
           )}
         </div>
       </main>
-      {/* The delete confirmation stays outside the main content flow. */}
+
       {studentToDelete && (
         <div
           className="admin-dialog-backdrop"
           onMouseDown={(event) => {
-            // Only a click on the backdrop itself closes the confirmation.
-            if (event.target === event.currentTarget) closeDeleteDialog();
+            if (
+              event.target ===
+              event.currentTarget
+            ) {
+              closeDeleteDialog();
+            }
           }}
         >
           <section
@@ -488,54 +829,85 @@ export default function AdminHome({ onSignOut }) {
             <span className="admin-delete-icon">
               <Icon name="delete" />
             </span>
+
             <h2 id="admin-delete-title">
-              Delete {studentToDelete.name}&rsquo;s account?
+              Delete{" "}
+              {studentToDelete.name}
+              &rsquo;s account?
             </h2>
+
             <p id="admin-delete-description">
-              This removes the account from active listings. This action does
-              not expose or retain private conversations in this view.
+              This permanently removes
+              the account from the
+              backend.
             </p>
-            <label htmlFor="admin-delete-reason">Reason for deletion</label>
-            <input
-              autoFocus
-              id="admin-delete-reason"
-              type="text"
-              defaultValue="Duplicate account confirmed by student services"
-            />
+
             <div className="admin-delete-actions">
               <button
                 type="button"
                 className="admin-delete-cancel"
-                onClick={closeDeleteDialog}
+                onClick={
+                  closeDeleteDialog
+                }
+                disabled={
+                  workingId ===
+                  studentToDelete.id
+                }
               >
                 Cancel
               </button>
+
               <button
                 type="button"
                 className="admin-delete-confirm"
-                onClick={confirmDeletion}
+                onClick={
+                  confirmDeletion
+                }
+                disabled={
+                  workingId ===
+                  studentToDelete.id
+                }
               >
-                Confirm deletion
+                {workingId ===
+                studentToDelete.id
+                  ? "Deleting..."
+                  : "Confirm deletion"}
               </button>
             </div>
           </section>
         </div>
       )}
-      {/* Announce account and correction results without changing sections. */}
+
       {notification && (
-        <div className="admin-delete-toast" role="status" aria-live="polite">
-          <span className="admin-delete-toast-check" aria-hidden="true">
+        <div
+          className="admin-delete-toast"
+          role="status"
+          aria-live="polite"
+        >
+          <span
+            className="admin-delete-toast-check"
+            aria-hidden="true"
+          >
             ✓
           </span>
+
           <div className="admin-delete-toast-message">
-            <strong>{notification.title}</strong>
-            <p>{notification.message}</p>
+            <strong>
+              {notification.title}
+            </strong>
+
+            <p>
+              {notification.message}
+            </p>
           </div>
+
           <button
             type="button"
             className="admin-delete-toast-close"
             aria-label="Dismiss notification"
-            onClick={() => setNotification(null)}
+            onClick={() =>
+              setNotification(null)
+            }
           >
             ×
           </button>

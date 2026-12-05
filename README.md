@@ -1,11 +1,13 @@
 # KFUPM Circle
 **SWE363 · Section 01 · Team 7**
 
-KFUPM Circle helps KFUPM students discover classmates who share their courses and interests, connect with other students, join clubs, and find companions for activities.
+KFUPM Circle is a campus social platform for KFUPM students. It helps students discover classmates who share their courses and interests, connect with other students, join clubs, communicate with their connections, and find companions for campus activities.
 
-## Phase 4: Front-End Development
+## Phase 5: Full-Stack Integration
 
-This phase focuses on implementing an interactive React front end based on our Figma prototype. The interface will support both desktop and mobile screens.
+Phase 5 connects the React front end from Phase 4 to the Node.js, Express, and MongoDB backend.
+
+The application now uses real API requests and database data instead of the temporary front-end mock data used during Phase 4.
 
 ## Figma Prototype
 
@@ -14,11 +16,23 @@ This phase focuses on implementing an interactive React front end based on our F
 ## Main Features
 
 - Account registration and sign-in
-- Student profiles and discovery
-- Connections and messaging
-- Clubs, activities, and invitations
-- Club management
-- Administration and report management
+- Email verification
+- Student profile setup and editing
+- Student discovery and filtering
+- Student recommendations
+- Connection requests
+- Private messaging between accepted connections
+- Clubs and community proposals
+- Club membership requests
+- Club announcements
+- Campus activities
+- Activity interest and companion discovery
+- Personal, club, and activity invitations
+- Club manager workspace
+- Administrative account management
+- Club proposal approval and rejection
+- Category management
+- Reports and moderation
 
 ## Team Members
 
@@ -28,74 +42,333 @@ This phase focuses on implementing an interactive React front end based on our F
 
 ## Built With
 
-React, JavaScript, CSS, Vite, and ESLint.
+### Front End
+
+- React
+- JavaScript
+- CSS
+- Vite
+- ESLint
+
+### Back End
+
+- Node.js
+- Express.js
+- MongoDB
+- Mongoose
+- JSON Web Tokens
+- bcrypt
+
+## Project Structure
+
+```text
+kfupm-circle/
+├── backend/
+├── frontend/
+├── docs/
+├── AI_USAGE.md
+└── README.md
+```
+
+The `frontend` folder contains the React application.
+
+The `backend` folder contains the Express API, authentication, database models, controllers, services, validation, and API routes.
 
 ## Getting Started
 
 ### Prerequisites
 
-Make sure Node.js and npm are installed on your computer.
+Make sure the following are installed:
 
-### Installation
+- Node.js
+- npm
+- Git
 
-1. Clone the repository:
+The backend also requires access to a MongoDB database.
 
-   ```bash
-   git clone https://github.com/baderbbh/kfupm-circle.git
-   ```
+## 1. Clone the Repository
 
-2. Open the front-end folder:
+```bash
+git clone https://github.com/baderbbh/kfupm-circle.git
+cd kfupm-circle
+```
 
-   ```bash
-   cd kfupm-circle/frontend
-   ```
+## 2. Configure the Backend
 
-3. Install the dependencies:
+Open the backend folder:
 
-   ```bash
-   npm install
-   ```
+```bash
+cd backend
+```
 
-4. Start the development server:
+Install the backend dependencies:
 
-   ```bash
-   npm run dev
-   ```
+```bash
+npm install
+```
 
-5. Open the local URL shown in the terminal to view the website.
+Create the backend environment file using the provided `.env.example` as a reference.
 
-### Available Commands
+The backend environment includes values such as:
+
+```env
+PORT=5000
+CLIENT_ORIGIN=http://localhost:5173
+MONGODB_URI=your_mongodb_connection_string
+JWT_SECRET=your_jwt_secret
+```
+
+Do not commit real database passwords or JWT secrets to GitHub.
+
+Start the backend using the development command documented in the backend project files.
+
+The local API should be available at:
+
+```text
+http://localhost:5000/api
+```
+
+## 3. Configure the Front End
+
+Open another terminal and move to the frontend folder:
+
+```bash
+cd kfupm-circle/frontend
+```
+
+Install the frontend dependencies:
+
+```bash
+npm install
+```
+
+The front end uses this API address by default:
+
+```text
+http://localhost:5000/api
+```
+
+If the backend is running at another address, create a `.env` file inside the `frontend` folder:
+
+```env
+VITE_API_URL=http://localhost:5000/api
+```
+
+Change the value when using a deployed backend.
+
+## 4. Start the Front End
+
+Run:
+
+```bash
+npm run dev
+```
+
+Vite will display the local URL in the terminal.
+
+The default development address is usually:
+
+```text
+http://localhost:5173
+```
+
+The backend and frontend should both be running while testing the complete application.
+
+## Available Frontend Commands
 
 Run these commands from the `frontend` folder:
 
 | Command | Description |
-|---------|-------------|
-| `npm run dev` | Start the local development server. |
-| `npm run build` | Create a production build. |
-| `npm run preview` | Preview the production build after running `npm run build`. |
-| `npm run lint` | Check the code for issues using ESLint. |
+| --- | --- |
+| `npm run dev` | Start the local Vite development server. |
+| `npm run build` | Create the production frontend build. |
+| `npm run preview` | Preview the production build locally. |
+| `npm run lint` | Check the frontend code with ESLint. |
 
+## Using the Application
 
-## Demo Accounts
+### Student
 
-Use these accounts to try each workspace:
+A student can:
 
-| Role | Email | Password |
-|------|-------|----------|
-| Student | ahmed@kfupm.edu.sa | Circle123! |
-| Club manager | clubmanager@kfupm.edu.sa | Circle123! |
-| Administrator | admin@kfupm.edu.sa | Circle123! |
+1. Create an account using a KFUPM email.
+2. Verify the account.
+3. Complete a student profile.
+4. Add a major, courses, interests, hobbies, and preferred activities.
+5. Discover and filter other students.
+6. View recommended students.
+7. Send and respond to connection requests.
+8. Message accepted connections.
+9. Browse clubs.
+10. Request club membership.
+11. View club announcements.
+12. Propose a new community.
+13. Browse activities.
+14. Mark interest in an activity.
+15. Find interested companions.
+16. Send and respond to invitations.
+17. Report students, clubs, or activities when needed.
 
-Use the sign-out icon at the bottom of the sidebar to return to login.
+### Club Manager
+
+A club manager can:
+
+1. Open the assigned club workspace.
+2. Update permitted club information.
+3. Review membership requests.
+4. Approve or reject membership requests.
+5. View club members.
+6. Publish announcements.
+7. Create activities.
+8. Edit activities.
+9. Cancel activities.
+10. Send invitations.
+
+### Administrator
+
+An administrator can:
+
+1. View platform accounts.
+2. Suspend or reactivate accounts.
+3. Delete permitted accounts.
+4. Review pending club proposals.
+5. Approve or reject club proposals.
+6. Manage profile and discovery categories.
+7. View platform activities.
+8. Review submitted reports.
+9. Resolve or dismiss reports with a decision note.
+
+## Authentication
+
+Authentication uses JSON Web Tokens.
+
+After login or email verification, the frontend stores the authentication token and sends it with protected API requests.
+
+Protected requests use:
+
+```text
+Authorization: Bearer <token>
+```
+
+The application restores the signed-in session when the page is refreshed while a valid token is available.
+
+## Email Verification
+
+During development, the backend does not send a real email.
+
+The development verification code may be returned by the backend and displayed in the verification interface to make local testing easier.
+
+Production email delivery is outside the current project scope.
+
+## Password Recovery
+
+Forgot-password and reset-password functionality are not currently implemented because the backend does not provide password recovery API endpoints.
+
+The old Phase 4 demo password-recovery pages were removed during Phase 5 integration.
+
+## API Integration
+
+The frontend communicates with the backend through service files inside:
+
+```text
+frontend/src/services/
+```
+
+These services cover:
+
+- authentication
+- profiles
+- students
+- categories
+- connections
+- messages
+- clubs
+- activities
+- invitations
+- reports
+- administration
+
+This keeps API logic separate from the React page components.
+
+## Error and Loading Handling
+
+Integrated pages include states for:
+
+- loading data
+- successful operations
+- API errors
+- empty results
+- disabled actions while requests are being processed
+
+Users are shown appropriate messages instead of Phase 4 mock responses.
+
+## Phase 4 Mock Data
+
+The temporary mock student data and simulated actions used during Phase 4 were removed during Phase 5.
+
+The main application now uses backend API responses and MongoDB data.
 
 ## Testing
 
-Manual test cases and results are recorded in [manual-tests.md](docs/manual-tests.md).
+The frontend was checked using:
 
-The tests cover registration, login, verification, password recovery, profile setup, role homepages, form validation, search, filtering, responsive layouts, and keyboard navigation.
+```bash
+npm run lint
+npm run build
+```
 
-Lint and the production build were also checked.
+The production build completes successfully.
+
+Manual browser testing covers the main integrated flows for:
+
+- registration
+- verification
+- login and logout
+- session restoration
+- profile management
+- discovery and filtering
+- recommendations
+- connections
+- messaging
+- clubs
+- membership requests
+- announcements
+- activities
+- activity interest
+- invitations
+- reports
+- club manager functionality
+- administrator functionality
+
+Additional manual test information is available in:
+
+```text
+docs/manual-tests.md
+```
+
+## Known Backend Limitations
+
+The current backend does not provide some optional functionality, including:
+
+- password recovery endpoints
+- a persistent endpoint for listing outgoing pending connection requests
+- a persistent endpoint for listing invitations sent by the current user
+- administrator edit/delete endpoints specifically for platform activities
+
+The frontend does not simulate these missing backend features.
+
+## Security
+
+Sensitive values such as:
+
+- MongoDB credentials
+- JWT secrets
+- production environment variables
+
+must remain in local environment files and must not be committed to the repository.
 
 ## AI Usage
 
-AI assistance used during this phase is recorded in the Phase 4 section of `AI_USAGE.md`, including the tools used and files affected.
+AI assistance used during the project is documented in `AI_USAGE.md`.
+
+The documentation records the tools used, how AI assisted the project, and the relevant project work where required.
