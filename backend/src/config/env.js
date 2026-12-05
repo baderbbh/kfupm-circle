@@ -12,8 +12,9 @@ const env = {
   jwtSecret: process.env.JWT_SECRET,
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '1d',
 
-  // Email verification codes
+  // Email verification codes and password reset links
   verificationCodeMinutes: Number(process.env.VERIFICATION_CODE_MINUTES) || 15,
+  passwordResetMinutes: Number(process.env.PASSWORD_RESET_MINUTES) || 30,
 };
 
 env.isProduction = env.nodeEnv === 'production';
