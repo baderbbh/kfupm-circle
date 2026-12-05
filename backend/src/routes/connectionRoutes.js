@@ -10,7 +10,7 @@ router.use(authenticate, requireRole('student'));
 
 router.get('/', connections.listConnections);
 router.get('/requests', connections.listConnectionRequests);
-router.post('/', validate(sendConnectionRules), connections.requestConnection);
+router.post('/:studentId', validate(sendConnectionRules), connections.requestConnection);
 router.patch('/:id/accept', validate(connectionIdRules), connections.decideConnection('accept'));
 router.patch('/:id/reject', validate(connectionIdRules), connections.decideConnection('reject'));
 
