@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   cancelActivity,
   createActivity,
@@ -13,8 +13,14 @@ function toLocalDateTime(value) {
   }
 
   const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+
   const offset = date.getTimezoneOffset();
   const local = new Date(date.getTime() - offset * 60 * 1000);
+
   return local.toISOString().slice(0, 16);
 }
 
@@ -27,18 +33,31 @@ function blankForm() {
   };
 }
 
+function activityToForm(activity) {
+  return {
+    title: activity.title || "",
+    description: activity.description || "",
+    dateTime: toLocalDateTime(activity.dateTime),
+    location: activity.location || "",
+  };
+}
+
 export default function ClubManagerActivities({ club }) {
   const [activities, setActivities] = useState([]);
   const [selectedId, setSelectedId] = useState("");
-  const [form, setForm] = useState(blankForm());
+  const [form, setForm] = useState(blankForm);
   const [creating, setCreating] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
 
-  async function loadActivities() {
-    if (!club?.id) {
+  const clubId = club?.id;
+
+  const loadActivities = useCallback(async (preferredId = "") => {
+    if (!clubId) {
+      setActivities([]);
+      setLoading(false);
       return;
     }
 
@@ -47,47 +66,60 @@ export default function ClubManagerActivities({ club }) {
 
     try {
       const response = await getActivities();
+
       const ownActivities = (response?.data || []).filter(
-        (activity) => String(activity.clubId) === String(club.id)
+        (activity) =>
+          String(activity.clubId?.id || activity.clubId) ===
+          String(clubId)
       );
 
       setActivities(ownActivities);
 
-      if (!creating && ownActivities.length > 0) {
-        const next =
-          ownActivities.find((activity) => activity.id === selectedId) ||
-          ownActivities[0];
-        selectActivity(next);
+      const next =
+        ownActivities.find(
+          (activity) => activity.id === preferredId
+        ) || ownActivities[0];
+
+      setCreating(false);
+
+      if (next) {
+        setSelectedId(next.id);
+        setForm(activityToForm(next));
+      } else {
+        setSelectedId("");
+        setForm(blankForm());
       }
     } catch (requestError) {
-      setError(requestError.message || "Could not load club activities.");
+      setError(
+        requestError.message ||
+          "Could not load club activities."
+      );
     } finally {
       setLoading(false);
     }
-  }
+  }, [clubId]);
 
   useEffect(() => {
     loadActivities();
-  }, [club?.id]);
+  }, [loadActivities]);
 
   useEffect(() => {
     if (!saved) {
       return undefined;
     }
 
-    const timer = window.setTimeout(() => setSaved(false), 3000);
+    const timer = window.setTimeout(
+      () => setSaved(false),
+      3000
+    );
+
     return () => window.clearTimeout(timer);
   }, [saved]);
 
   function selectActivity(activity) {
     setCreating(false);
     setSelectedId(activity.id);
-    setForm({
-      title: activity.title || "",
-      description: activity.description || "",
-      dateTime: toLocalDateTime(activity.dateTime),
-      location: activity.location || "",
-    });
+    setForm(activityToForm(activity));
     setSaved(false);
     setError("");
   }
@@ -103,34 +135,108 @@ export default function ClubManagerActivities({ club }) {
   async function handleSave(event) {
     event.preventDefault();
 
-    setSaving(true);
     setError("");
     setSaved(false);
 
+    const title = form.title.trim();
+    const description = form.description.trim();
+    const location = form.location.trim();
+    const date = new Date(form.dateTime);
+
+    if (!title || !description || !location) {
+      setError("Please complete all required fields.");
+      return;
+    }
+
+    if (Number.isNaN(date.getTime())) {
+      setError("Please select a valid date and time.");
+      return;
+    }
+
+    if (!clubId) {
+      setError("Could not identify your club.");
+      return;
+    }
+
     const payload = {
-      title: form.title.trim(),
-      description: form.description.trim(),
-      dateTime: new Date(form.dateTime).toISOString(),
-      location: form.location.trim(),
+      title,
+      description,
+      location,
+      dateTime: date.toISOString(),
     };
 
-    try {
-      if (creating) {
-        const response = await createActivity({
-          clubId: club.id,
-          ...payload,
-        });
+    setSaving(true);
 
-        setCreating(false);
-        setSelectedId(response?.data?.id || "");
+    try {
+      let activityId = selectedId;
+
+      if (creating) {
+        if (date.getTime() <= Date.now()) {
+          setError("Please select a future date and time.");
+          return;
+        }
+
+        const response = await createActivity(
+          clubId,
+          payload
+        );
+
+        activityId = response?.data?.id || "";
       } else {
-        await updateActivity(selectedId, payload);
+        const original = activities.find(
+          (activity) => activity.id === selectedId
+        );
+
+        if (!original) {
+          setError("Activity not found.");
+          return;
+        }
+
+        const changes = {};
+
+        if (title !== original.title) {
+          changes.title = title;
+        }
+
+        if (description !== original.description) {
+          changes.description = description;
+        }
+
+        if (location !== original.location) {
+          changes.location = location;
+        }
+
+        if (
+          form.dateTime !==
+          toLocalDateTime(original.dateTime)
+        ) {
+          if (date.getTime() <= Date.now()) {
+            setError("Please select a future date and time.");
+            return;
+          }
+
+          changes.dateTime = date.toISOString();
+        }
+
+        if (Object.keys(changes).length === 0) {
+          return;
+        }
+
+        await updateActivity(selectedId, changes);
       }
 
+      await loadActivities(activityId);
       setSaved(true);
-      await loadActivities();
     } catch (requestError) {
-      setError(requestError.message || "Could not save the activity.");
+      const fieldErrors = Object.values(
+        requestError.errors || {}
+      );
+
+      setError(
+        fieldErrors.join(" ") ||
+          requestError.message ||
+          "Could not save the activity."
+      );
     } finally {
       setSaving(false);
     }
@@ -141,16 +247,26 @@ export default function ClubManagerActivities({ club }) {
       return;
     }
 
+    const confirmed = window.confirm(
+      "Are you sure you want to cancel this activity?"
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
     setSaving(true);
     setError("");
+    setSaved(false);
 
     try {
       await cancelActivity(selectedId);
-      setSelectedId("");
-      setForm(blankForm());
       await loadActivities();
     } catch (requestError) {
-      setError(requestError.message || "Could not cancel the activity.");
+      setError(
+        requestError.message ||
+          "Could not cancel the activity."
+      );
     } finally {
       setSaving(false);
     }
@@ -160,13 +276,21 @@ export default function ClubManagerActivities({ club }) {
     <section className="activities">
       <header className="activities__header">
         <div>
-          <h1 className="activities__title">Manage club activities</h1>
-          <p>Create and maintain upcoming {club?.name || "club"} activities.</p>
+          <h1 className="activities__title">
+            Manage club activities
+          </h1>
+
+          <p>
+            Create and maintain upcoming{" "}
+            {club?.name || "club"} activities.
+          </p>
         </div>
+
         <button
           type="button"
           className="activities__create-button"
           onClick={beginCreate}
+          disabled={saving || loading}
         >
           <span aria-hidden="true">+</span>
           Create activity
@@ -180,8 +304,14 @@ export default function ClubManagerActivities({ club }) {
       )}
 
       <div className="activities__layout">
-        <section className="activities__panel" aria-labelledby="activities-list-title">
-          <h2 className="activities__panel-title" id="activities-list-title">
+        <section
+          className="activities__panel"
+          aria-labelledby="activities-list-title"
+        >
+          <h2
+            className="activities__panel-title"
+            id="activities-list-title"
+          >
             Club activities
           </h2>
 
@@ -193,6 +323,7 @@ export default function ClubManagerActivities({ club }) {
             <div className="activities__list">
               {activities.map((activity) => {
                 const date = new Date(activity.dateTime);
+
                 return (
                   <article
                     className={
@@ -201,18 +332,50 @@ export default function ClubManagerActivities({ club }) {
                         : "activity-card"
                     }
                     key={activity.id}
-                    onClick={() => selectActivity(activity)}
+                    role="button"
+                    tabIndex={saving ? -1 : 0}
+                    aria-disabled={saving}
+                    onClick={() => {
+                      if (!saving) {
+                        selectActivity(activity);
+                      }
+                    }}
+                    onKeyDown={(event) => {
+                      if (
+                        !saving &&
+                        (event.key === "Enter" ||
+                          event.key === " ")
+                      ) {
+                        event.preventDefault();
+                        selectActivity(activity);
+                      }
+                    }}
                   >
-                    <time className="activity-card__date" dateTime={activity.dateTime}>
-                      <strong>{String(date.getDate()).padStart(2, "0")}</strong>
+                    <time
+                      className="activity-card__date"
+                      dateTime={activity.dateTime}
+                    >
+                      <strong>
+                        {String(date.getDate()).padStart(
+                          2,
+                          "0"
+                        )}
+                      </strong>
+
                       <span>
                         {date
-                          .toLocaleDateString("en-US", { month: "short" })
+                          .toLocaleDateString("en-US", {
+                            month: "short",
+                          })
                           .toUpperCase()}
                       </span>
                     </time>
+
                     <div className="activity-card__details">
-                      <h3 className="activity-card__title">{activity.title}</h3>
+                      <h3 className="activity-card__title">
+                        {activity.title}
+                      </h3>
+
                       <p className="activity-card__meta">
                         {date.toLocaleTimeString("en-US", {
                           hour: "numeric",
@@ -221,6 +384,7 @@ export default function ClubManagerActivities({ club }) {
                         · {activity.location}
                       </p>
                     </div>
+
                     <span className="activity-card__status activity-card__status--published">
                       Active
                     </span>
@@ -236,8 +400,13 @@ export default function ClubManagerActivities({ club }) {
           aria-labelledby="activity-editor-title"
         >
           <header className="activities__editor-header">
-            <h2 className="activities__editor-title" id="activity-editor-title">
-              {creating ? "Create activity" : "Edit activity"}
+            <h2
+              className="activities__editor-title"
+              id="activity-editor-title"
+            >
+              {creating
+                ? "Create activity"
+                : "Edit activity"}
             </h2>
 
             {!creating && selectedId && (
@@ -245,7 +414,7 @@ export default function ClubManagerActivities({ club }) {
                 type="button"
                 className="activities__cancel-button"
                 onClick={handleCancel}
-                disabled={saving}
+                disabled={saving || loading}
               >
                 Cancel activity
               </button>
@@ -253,22 +422,34 @@ export default function ClubManagerActivities({ club }) {
           </header>
 
           {creating || selectedId ? (
-            <form className="activities__form" onSubmit={handleSave}>
+            <form
+              className="activities__form"
+              onSubmit={handleSave}
+            >
               <div className="activities__field">
-                <label htmlFor="activity-title">Title *</label>
+                <label htmlFor="activity-title">
+                  Title *
+                </label>
+
                 <input
                   id="activity-title"
                   value={form.title}
                   onChange={(event) =>
-                    setForm((current) => ({ ...current, title: event.target.value }))
+                    setForm((current) => ({
+                      ...current,
+                      title: event.target.value,
+                    }))
                   }
-                  disabled={saving}
+                  disabled={saving || loading}
                   required
                 />
               </div>
 
               <div className="activities__field">
-                <label htmlFor="activity-description">Description *</label>
+                <label htmlFor="activity-description">
+                  Description *
+                </label>
+
                 <textarea
                   id="activity-description"
                   value={form.description}
@@ -278,14 +459,17 @@ export default function ClubManagerActivities({ club }) {
                       description: event.target.value,
                     }))
                   }
-                  disabled={saving}
+                  disabled={saving || loading}
                   required
                 />
               </div>
 
               <div className="activities__field-row">
                 <div className="activities__field">
-                  <label htmlFor="activity-date-time">Future date &amp; time *</label>
+                  <label htmlFor="activity-date-time">
+                    Date &amp; time *
+                  </label>
+
                   <input
                     id="activity-date-time"
                     type="datetime-local"
@@ -296,13 +480,16 @@ export default function ClubManagerActivities({ club }) {
                         dateTime: event.target.value,
                       }))
                     }
-                    disabled={saving}
+                    disabled={saving || loading}
                     required
                   />
                 </div>
 
                 <div className="activities__field">
-                  <label htmlFor="activity-location">Location *</label>
+                  <label htmlFor="activity-location">
+                    Location *
+                  </label>
+
                   <input
                     id="activity-location"
                     value={form.location}
@@ -312,7 +499,7 @@ export default function ClubManagerActivities({ club }) {
                         location: event.target.value,
                       }))
                     }
-                    disabled={saving}
+                    disabled={saving || loading}
                     required
                   />
                 </div>
@@ -320,10 +507,11 @@ export default function ClubManagerActivities({ club }) {
 
               <footer className="activities__form-footer">
                 <p>Changes appear in student views.</p>
+
                 <button
                   type="submit"
                   className="activities__save-button"
-                  disabled={saving}
+                  disabled={saving || loading}
                 >
                   {saving
                     ? "Saving..."
@@ -340,13 +528,24 @@ export default function ClubManagerActivities({ club }) {
       </div>
 
       {saved && (
-        <div className="activities__toast" role="status" aria-live="polite">
-          <span className="activities__toast-icon" aria-hidden="true">
+        <div
+          className="activities__toast"
+          role="status"
+          aria-live="polite"
+        >
+          <span
+            className="activities__toast-icon"
+            aria-hidden="true"
+          >
             ✓
           </span>
+
           <div className="activities__toast-message">
             <strong>Activity saved</strong>
-            <span>The change is now visible in student activity views.</span>
+
+            <span>
+              The change is now visible in student activity views.
+            </span>
           </div>
         </div>
       )}

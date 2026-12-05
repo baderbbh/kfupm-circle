@@ -1,7 +1,10 @@
+
 import { useEffect, useState } from "react";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 import VerifyEmail from "./pages/VerifyEmail";
+import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
 import ProfileSetup from "./pages/ProfileSetup";
 import Home from "./pages/Home";
 import ClubManagerHome from "./pages/ClubManagerHome";
@@ -31,14 +34,35 @@ function buildStudentProfile(user, profile) {
   };
 }
 
+function getResetDetails() {
+  const params = new URLSearchParams(window.location.search);
+  const email = params.get("email");
+  const token = params.get("token");
+
+  if (email && token) {
+    return { email, token };
+  }
+
+  return null;
+}
+
 export default function App() {
   const [page, setPage] = useState("loading");
   const [registration, setRegistration] = useState(null);
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
+  const [resetDetails, setResetDetails] = useState(getResetDetails);
+  const [loginNotice, setLoginNotice] = useState("");
 
   useEffect(() => {
     async function restoreSession() {
+      if (getResetDetails()) {
+        clearToken();
+        window.history.replaceState(null, "", window.location.pathname);
+        setPage("reset-password");
+        return;
+      }
+
       if (!getToken()) {
         setPage("login");
         return;
@@ -95,6 +119,8 @@ export default function App() {
   }, []);
 
   async function handleLogin(email, password) {
+    setLoginNotice("");
+
     try {
       const response = await login(email, password);
 
@@ -102,10 +128,7 @@ export default function App() {
       const hasProfile = response?.data?.hasProfile;
 
       if (!currentUser) {
-        return {
-          ok: false,
-          message: "Could not load your account.",
-        };
+        throw new Error("Could not load your account.");
       }
 
       setUser(currentUser);
@@ -116,9 +139,7 @@ export default function App() {
           setProfile(null);
           setPage("profile-setup");
 
-          return {
-            ok: true,
-          };
+          return { ok: true };
         }
 
         const currentResponse = await getCurrentUser();
@@ -130,37 +151,37 @@ export default function App() {
 
         setPage("home");
 
-        return {
-          ok: true,
-        };
+        return { ok: true };
       }
 
       if (currentUser.role === "manager") {
         setProfile(null);
         setPage("manager");
 
-        return {
-          ok: true,
-        };
+        return { ok: true };
       }
 
       if (currentUser.role === "admin") {
         setProfile(null);
         setPage("admin");
 
-        return {
-          ok: true,
-        };
+        return { ok: true };
       }
 
-      clearToken();
-
-      return {
-        ok: false,
-        message: "This account has an unsupported role.",
-      };
+      throw new Error("This account has an unsupported role.");
     } catch (error) {
-      if (error.code === "EMAIL_NOT_VERIFIED") {
+      clearToken();
+      setUser(null);
+      setProfile(null);
+
+      const needsVerification =
+        error.status === 403 &&
+        error.message === "Verify your email before signing in";
+
+      if (
+        needsVerification ||
+        error.code === "EMAIL_NOT_VERIFIED"
+      ) {
         setRegistration({
           email,
           fullName: "",
@@ -169,14 +190,15 @@ export default function App() {
 
         setPage("verify");
 
-        return {
-          ok: true,
-        };
+        return { ok: true };
       }
+
+      const fieldErrors = Object.values(error.errors || {});
 
       return {
         ok: false,
         message:
+          fieldErrors.join(" ") ||
           error.message ||
           "Could not sign in. Please try again.",
       };
@@ -227,6 +249,28 @@ export default function App() {
     setPage("home");
   }
 
+  function handlePasswordReset(details) {
+    setResetDetails(details);
+    setPage("reset-password");
+  }
+
+  function handlePasswordResetComplete() {
+    clearToken();
+    setResetDetails(null);
+    setUser(null);
+    setProfile(null);
+    setRegistration(null);
+    setLoginNotice(
+      "Password updated successfully. Sign in with your new password."
+    );
+    setPage("login");
+  }
+
+  function backToLogin() {
+    setResetDetails(null);
+    setPage("login");
+  }
+
   async function handleSignOut() {
     try {
       await logout();
@@ -261,6 +305,30 @@ export default function App() {
         email={registration?.email || ""}
         initialDevCode={registration?.devCode || null}
         onVerified={handleVerified}
+      />
+    );
+  }
+
+  if (page === "forgot-password") {
+    return (
+      <ForgotPassword
+        onBackToLogin={backToLogin}
+        onResetPassword={handlePasswordReset}
+      />
+    );
+  }
+
+  if (page === "reset-password") {
+    return (
+      <ResetPassword
+        email={resetDetails?.email || ""}
+        token={resetDetails?.token || ""}
+        onBackToLogin={backToLogin}
+        onRequestNewLink={() => {
+          setResetDetails(null);
+          setPage("forgot-password");
+        }}
+        onComplete={handlePasswordResetComplete}
       />
     );
   }
@@ -312,7 +380,7 @@ export default function App() {
   if (page === "signup") {
     return (
       <Signup
-        onBackToLogin={() => setPage("login")}
+        onBackToLogin={backToLogin}
         onCreateAccount={handleCreateAccount}
       />
     );
@@ -321,7 +389,15 @@ export default function App() {
   return (
     <Login
       onLogin={handleLogin}
-      onCreateAccount={() => setPage("signup")}
+      notice={loginNotice}
+      onCreateAccount={() => {
+        setLoginNotice("");
+        setPage("signup");
+      }}
+      onForgotPassword={() => {
+        setLoginNotice("");
+        setPage("forgot-password");
+      }}
     />
   );
 }

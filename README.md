@@ -7,7 +7,7 @@ KFUPM Circle is a campus social platform for KFUPM students. It helps students d
 
 Phase 5 connects the React front end from Phase 4 to the Node.js, Express, and MongoDB backend.
 
-The application now uses real API requests and database data instead of the temporary front-end mock data used during Phase 4.
+The application uses real API requests and database data instead of the temporary front-end mock data used during Phase 4.
 
 ## Figma Prototype
 
@@ -17,6 +17,7 @@ The application now uses real API requests and database data instead of the temp
 
 - Account registration and sign-in
 - Email verification
+- Password recovery and reset
 - Student profile setup and editing
 - Student discovery and filtering
 - Student recommendations
@@ -27,11 +28,12 @@ The application now uses real API requests and database data instead of the temp
 - Club announcements
 - Campus activities
 - Activity interest and companion discovery
-- Personal, club, and activity invitations
+- Personal, club, event, and companion invitations
 - Club manager workspace
-- Administrative account management
+- Administrative student management
 - Club proposal approval and rejection
 - Category management
+- Administrative activity management
 - Reports and moderation
 
 ## Team Members
@@ -86,14 +88,14 @@ Make sure the following are installed:
 
 The backend also requires access to a MongoDB database and an internet connection to connect to MongoDB Atlas.
 
-## 1. Clone the Repository
+### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/baderbbh/kfupm-circle.git
 cd kfupm-circle
 ```
 
-## 2. Configure the Backend
+### 2. Configure the Backend
 
 Open the backend folder:
 
@@ -111,6 +113,12 @@ Create the backend environment file by copying the provided `.env.example` file:
 
 ```bash
 cp .env.example .env
+```
+
+On Windows PowerShell, you can also use:
+
+```powershell
+Copy-Item .env.example .env
 ```
 
 Open the newly created `.env` file and set the following environment variables:
@@ -153,7 +161,7 @@ A successful database connection displays:
 MongoDB connected successfully
 ```
 
-The local API should be available at:
+With the environment configuration above, the local API is available at:
 
 ```text
 http://localhost:5000/api
@@ -163,9 +171,11 @@ Verify that the backend is running by opening:
 
 http://localhost:5000/api/health
 
-If port 5000 is already occupied, change `PORT` in the backend `.env` file and update `VITE_API_URL` in the frontend `.env` file accordingly.
+The backend uses port 5001 by default if `PORT` is not configured. The frontend uses port 5000 as its default API port.
 
-## 3. Configure the Front End
+Make sure the backend port and frontend API address match.
+
+### 3. Configure the Front End
 
 Open another terminal and move to the frontend folder:
 
@@ -185,15 +195,17 @@ The front end uses this API address by default:
 http://localhost:5000/api
 ```
 
-If the backend is running at another address, create a `.env` file inside the `frontend` folder:
+If the backend is running at another address, create a `.env` file inside the `frontend` folder.
+
+For example, if the backend runs on port 5001:
 
 ```env
-VITE_API_URL=http://localhost:5000/api
+VITE_API_URL=http://localhost:5001/api
 ```
 
 Change the value when using a deployed backend.
 
-## 4. Start the Front End
+### 4. Start the Front End
 
 Run:
 
@@ -226,7 +238,7 @@ The `.env.example` file provides a template for the backend environment configur
 | Variable | Description |
 | --- | --- |
 | `MONGODB_URI` | MongoDB Atlas connection string used by Mongoose to connect to the database. |
-| `PORT` | Port on which the Express server runs. The default is 5000. |
+| `PORT` | Port on which the Express server runs. Use 5000 to match the default frontend API configuration. The backend defaults to 5001 if this variable is not set. |
 | `NODE_ENV` | Application environment, such as development or production. |
 | `CLIENT_ORIGIN` | Frontend address allowed to communicate with the backend. |
 | `JWT_SECRET` | Private secret used to sign and verify authentication tokens. |
@@ -309,6 +321,8 @@ Run these commands from the `backend` folder:
 | `node src/seeds/seed.js` | Populate the database with sample development data. |
 | `node src/testServices.js` | Run database service and validation tests. |
 
+Additional backend setup and testing information is available in [backend/README.md](backend/README.md).
+
 ## Using the Application
 
 ### Student
@@ -317,21 +331,23 @@ A student can:
 
 1. Create an account using a KFUPM email.
 2. Verify the account.
-3. Complete a student profile.
-4. Add a major, courses, interests, hobbies, and preferred activities.
-5. Discover and filter other students.
-6. View recommended students.
-7. Send and respond to connection requests.
-8. Message accepted connections.
-9. Browse clubs.
-10. Request club membership.
-11. View club announcements.
-12. Propose a new community.
-13. Browse activities.
-14. Mark interest in an activity.
-15. Find interested companions.
-16. Send and respond to invitations.
-17. Report students, clubs, or activities when needed.
+3. Sign in or request a password reset.
+4. Complete and edit a student profile.
+5. Add a major, courses, interests, hobbies, and preferred activities.
+6. Discover and filter other students.
+7. View recommended students.
+8. Send and respond to connection requests.
+9. Message accepted connections.
+10. Browse clubs.
+11. Request club membership.
+12. View club announcements.
+13. Propose a new community.
+14. Browse activities.
+15. Mark interest in an activity.
+16. Find interested companions.
+17. Invite companions to activities.
+18. Send and respond to invitations.
+19. Report students, clubs, or activities when needed.
 
 ### Club Manager
 
@@ -352,15 +368,17 @@ A club manager can:
 
 An administrator can:
 
-1. View platform accounts.
-2. Suspend or reactivate accounts.
-3. Delete permitted accounts.
+1. View student accounts.
+2. Suspend or reactivate student accounts.
+3. Delete student accounts.
 4. Review pending club proposals.
 5. Approve or reject club proposals.
 6. Manage profile and discovery categories.
 7. View platform activities.
-8. Review submitted reports.
-9. Resolve or dismiss reports with a decision note.
+8. Edit active activities.
+9. Remove activities from student views.
+10. Review submitted reports.
+11. Resolve or dismiss reports with a decision note.
 
 ## Authentication
 
@@ -378,17 +396,36 @@ The application restores the signed-in session when the page is refreshed while 
 
 ## Email Verification
 
-During development, the backend does not send a real email.
+Students must verify their university email before signing in.
 
-The development verification code may be returned by the backend and displayed in the verification interface to make local testing easier.
+During Phase 5 development, the backend does not send real emails. Development verification codes may be returned by the backend and displayed in the verification interface to make local testing easier.
 
-Production email delivery is outside the current project scope.
+Real email delivery is planned for Phase 6 using Nodemailer and an SMTP account configured through environment variables.
+
+Development verification codes must not be exposed in production.
 
 ## Password Recovery
 
-Forgot-password and reset-password functionality are not currently implemented because the backend does not provide password recovery API endpoints.
+The application supports password recovery through the following API endpoints:
 
-The old Phase 4 demo password-recovery pages were removed during Phase 5 integration.
+```text
+POST /api/auth/forgot-password
+POST /api/auth/reset-password
+```
+
+Users can request a password reset from the login page and set a new password using a valid reset token.
+
+During local development, the backend may return a development reset token that allows the password recovery flow to be tested without an email service.
+
+The frontend also supports password reset links in the following format:
+
+```text
+/reset-password?email=...&token=...
+```
+
+The email and token are read from the URL and used to complete the password reset request.
+
+Actual password reset email delivery is planned for Phase 6.
 
 ## API Integration
 
@@ -400,75 +437,108 @@ frontend/src/services/
 
 These services cover:
 
-- authentication
-- profiles
-- students
-- categories
-- connections
-- messages
-- clubs
-- activities
-- invitations
-- reports
-- administration
+- Authentication
+- Profiles
+- Students
+- Categories
+- Connections
+- Messages
+- Clubs
+- Activities
+- Invitations
+- Reports
+- Administration
 
 This keeps API logic separate from the React page components.
+
+The frontend services follow the agreed API endpoints and response format documented in [backend/API.md](backend/API.md).
+
+### Activity Interest and Companion Matching
+
+The activity interest and companion matching features use the following endpoints:
+
+```text
+POST /api/activities/:id/interest
+GET /api/activities/:id/interested
+GET /api/activities/:id/companions
+POST /api/activities/:id/companions/:studentId/invite
+```
+
+The interested-students endpoint returns all students who marked interest, including the signed-in student. The frontend uses this response to restore the student's interest status.
+
+The companion endpoint allows students to discover other interested students, and the dedicated invitation endpoint allows them to send companion invitations.
 
 ## Error and Loading Handling
 
 Integrated pages include states for:
 
-- loading data
-- successful operations
+- Loading data
+- Successful operations
 - API errors
-- empty results
-- disabled actions while requests are being processed
+- Input validation
+- Empty results
+- Disabled actions while requests are being processed
 
-Users are shown appropriate messages instead of Phase 4 mock responses.
+The frontend handles the agreed backend response format, including validation errors returned for individual fields in supported forms.
+
+Users are shown API responses instead of Phase 4 simulated responses.
 
 ## Phase 4 Mock Data
 
 The temporary mock student data and simulated actions used during Phase 4 were removed during Phase 5.
 
-The main application now uses backend API responses and MongoDB data.
+The main application uses backend API responses and MongoDB data.
 
 ## Testing
 
-The frontend was checked using:
+### Frontend Testing
+
+The frontend can be checked using:
 
 ```bash
 npm run lint
 npm run build
 ```
 
-The production build completes successfully.
+The production build completes successfully, and ESLint reports no errors. Some React Hook warnings remain.
 
-Manual browser testing covers the main integrated flows for:
+Manual integration testing covers the following areas:
 
-- registration
-- verification
-- login and logout
-- session restoration
-- profile management
-- discovery and filtering
-- recommendations
-- connections
-- messaging
-- clubs
-- membership requests
-- announcements
-- activities
-- activity interest
-- invitations
-- reports
-- club manager functionality
-- administrator functionality
+- Registration
+- Email verification
+- Login and logout
+- Password recovery
+- Session restoration
+- Profile management
+- Discovery and filtering
+- Recommendations
+- Connections
+- Messaging
+- Clubs
+- Membership requests
+- Announcements
+- Activities
+- Activity interest
+- Companion matching and invitations
+- Reports
+- Club manager functionality
+- Administrator functionality
+
+Final browser integration testing against the revised backend endpoints is required before deployment.
 
 Additional manual test information is available in:
 
 ```text
 docs/manual-tests.md
 ```
+
+### Backend API Testing
+
+The backend includes automated API and smoke tests covering the agreed endpoints and response format.
+
+The API tests were updated to include the restored interested-students endpoint and the revised backend functionality.
+
+Additional API testing information is available in [backend/README.md](backend/README.md).
 
 ### Database and Service Testing
 
@@ -506,14 +576,13 @@ The test script should only be executed against the development database.
 
 ## Known Backend Limitations
 
-The current backend does not provide some optional functionality, including:
+The following functionality is currently unavailable:
 
-- password recovery endpoints
-- a persistent endpoint for listing outgoing pending connection requests
-- a persistent endpoint for listing invitations sent by the current user
-- administrator edit/delete endpoints specifically for platform activities
+- Actual email delivery for email verification and password recovery
+- A persistent endpoint for listing outgoing pending connection requests
+- A persistent endpoint for listing invitations sent by the current user
 
-The frontend does not simulate these missing backend features.
+Real email delivery is planned for Phase 6 before public deployment.
 
 ## Security
 
@@ -523,10 +592,11 @@ The frontend does not simulate these missing backend features.
 - Protected API requests require authentication.
 - Role-based authorization restricts access to protected operations.
 - Database connection strings, API keys, and other sensitive values must not be committed to the repository.
+- Development verification codes and password reset tokens must not be exposed in production.
 - Sensitive credentials are redacted in documentation and AI usage evidence in accordance with the Milestone 5 requirements.
 
 ## AI Usage
 
-AI assistance used during the project is documented in `AI_USAGE.md`.
+AI assistance used during the project is documented in [AI_USAGE.md](AI_USAGE.md).
 
 The documentation records the tools used, how AI assisted the project, and the relevant project work where required.

@@ -1,8 +1,8 @@
 import { apiRequest } from "./api";
 
 async function getClubs(search = "") {
-  const query = search
-    ? `?search=${encodeURIComponent(search)}`
+  const query = search.trim()
+    ? `?search=${encodeURIComponent(search.trim())}`
     : "";
 
   return apiRequest(`/clubs${query}`);
@@ -13,7 +13,7 @@ async function getClub(clubId) {
 }
 
 async function createClub(clubData) {
-  return apiRequest("/clubs", {
+  return apiRequest("/clubs/proposals", {
     method: "POST",
     body: JSON.stringify(clubData),
   });
@@ -21,7 +21,7 @@ async function createClub(clubData) {
 
 async function updateClub(clubId, clubData) {
   return apiRequest(`/clubs/${clubId}`, {
-    method: "PATCH",
+    method: "PUT",
     body: JSON.stringify(clubData),
   });
 }
@@ -37,12 +37,14 @@ async function getClubMembers(clubId) {
 }
 
 async function getMembershipRequests(clubId) {
-  return apiRequest(`/clubs/${clubId}/requests`);
+  return apiRequest(
+    `/clubs/${clubId}/membership-requests`
+  );
 }
 
 async function approveMembership(clubId, requestId) {
   return apiRequest(
-    `/clubs/${clubId}/requests/${requestId}/approve`,
+    `/clubs/${clubId}/membership-requests/${requestId}/approve`,
     {
       method: "PATCH",
     }
@@ -51,7 +53,7 @@ async function approveMembership(clubId, requestId) {
 
 async function rejectMembership(clubId, requestId) {
   return apiRequest(
-    `/clubs/${clubId}/requests/${requestId}/reject`,
+    `/clubs/${clubId}/membership-requests/${requestId}/reject`,
     {
       method: "PATCH",
     }

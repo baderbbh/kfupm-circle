@@ -8,25 +8,28 @@ async function getConnectionRequests() {
   return apiRequest("/connections/requests");
 }
 
-async function sendConnectionRequest(receiverId) {
-  return apiRequest("/connections", {
+async function sendConnectionRequest(studentId) {
+  return apiRequest(`/connections/${studentId}`, {
     method: "POST",
-    body: JSON.stringify({
-      receiverId,
-    }),
   });
 }
 
 async function acceptConnection(connectionId) {
-  return apiRequest(`/connections/${connectionId}/accept`, {
-    method: "PATCH",
-  });
+  return apiRequest(
+    `/connections/${connectionId}/accept`,
+    {
+      method: "PATCH",
+    }
+  );
 }
 
 async function rejectConnection(connectionId) {
-  return apiRequest(`/connections/${connectionId}/reject`, {
-    method: "PATCH",
-  });
+  return apiRequest(
+    `/connections/${connectionId}/reject`,
+    {
+      method: "PATCH",
+    }
+  );
 }
 
 export {

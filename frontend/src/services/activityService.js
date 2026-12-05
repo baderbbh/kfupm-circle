@@ -8,8 +8,8 @@ async function getActivity(activityId) {
   return apiRequest(`/activities/${activityId}`);
 }
 
-async function createActivity(activityData) {
-  return apiRequest("/activities", {
+async function createActivity(clubId, activityData) {
+  return apiRequest(`/clubs/${clubId}/activities`, {
     method: "POST",
     body: JSON.stringify(activityData),
   });
@@ -17,7 +17,7 @@ async function createActivity(activityData) {
 
 async function updateActivity(activityId, activityData) {
   return apiRequest(`/activities/${activityId}`, {
-    method: "PATCH",
+    method: "PUT",
     body: JSON.stringify(activityData),
   });
 }
@@ -42,6 +42,20 @@ async function getCompanions(activityId) {
   return apiRequest(`/activities/${activityId}/companions`);
 }
 
+async function inviteCompanion(activityId, studentId, title = "") {
+  const body = title.trim()
+    ? { title: title.trim() }
+    : {};
+
+  return apiRequest(
+    `/activities/${activityId}/companions/${studentId}/invite`,
+    {
+      method: "POST",
+      body: JSON.stringify(body),
+    }
+  );
+}
+
 export {
   getActivities,
   getActivity,
@@ -51,4 +65,5 @@ export {
   markInterest,
   getInterestedStudents,
   getCompanions,
+  inviteCompanion,
 };

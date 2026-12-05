@@ -6,14 +6,14 @@ async function getProfile() {
 
 async function createProfile(profileData) {
   return apiRequest("/profile", {
-    method: "POST",
+    method: "PUT",
     body: JSON.stringify(profileData),
   });
 }
 
 async function updateProfile(profileData) {
   return apiRequest("/profile", {
-    method: "PATCH",
+    method: "PUT",
     body: JSON.stringify(profileData),
   });
 }
