@@ -1,26 +1,70 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Icon from "../components/StudentIcon";
-import { activities } from "../data/studentData";
+import { getCurrentUser } from "../services/authService";
+import { getActivities, getInterestedStudents } from "../services/activityService";
 import "./StudentActivities.css";
 
-export default function StudentActivities({ interested, onOpenActivity, onArrange }) {
-  const [tab, setTab] = useState("upcoming");
+function sameId(left, right) {
+  return String(left || "") === String(right || "");
+}
 
-  const lists = {
-    upcoming: activities,
-    interested: activities.filter(
-      (activity) => interested.includes(activity.id) && !activity.cancelled
-    ),
-    cancelled: activities.filter((activity) => activity.cancelled),
-  };
+export default function StudentActivities({ onOpenActivity, onArrange }) {
+  const [tab, setTab] = useState("upcoming");
+  const [activities, setActivities] = useState([]);
+  const [interestedIds, setInterestedIds] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    async function loadActivities() {
+      setLoading(true);
+      setError("");
+
+      try {
+        const [activityResponse, meResponse] = await Promise.all([
+          getActivities(),
+          getCurrentUser(),
+        ]);
+
+        const items = Array.isArray(activityResponse?.data) ? activityResponse.data : [];
+        const currentUserId = meResponse?.data?.user?.id;
+
+        setActivities(items);
+
+        const interestedChecks = await Promise.all(
+          items.map(async (activity) => {
+            try {
+              const response = await getInterestedStudents(activity.id);
+              const students = Array.isArray(response?.data) ? response.data : [];
+              return students.some((student) => sameId(student.id, currentUserId))
+                ? activity.id
+                : null;
+            } catch {
+              return null;
+            }
+          })
+        );
+
+        setInterestedIds(interestedChecks.filter(Boolean));
+      } catch (requestError) {
+        setError(requestError.message || "Could not load activities.");
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadActivities();
+  }, []);
+
+  const visible =
+    tab === "interested"
+      ? activities.filter((activity) => interestedIds.includes(activity.id))
+      : activities;
 
   const tabs = [
     { key: "upcoming", label: "Upcoming" },
     { key: "interested", label: "Interested" },
-    { key: "cancelled", label: "Cancelled" },
   ];
-
-  const visible = lists[tab];
 
   return (
     <section>
@@ -47,62 +91,67 @@ export default function StudentActivities({ interested, onOpenActivity, onArrang
             onClick={() => setTab(item.key)}
           >
             {item.label}
-            {item.key === "interested" && <span>{lists.interested.length}</span>}
+            {item.key === "interested" && <span>{interestedIds.length}</span>}
           </button>
         ))}
       </div>
 
-      {visible.length === 0 ? (
+      {error && (
+        <div className="student-empty student-empty-dashed" role="alert">
+          <h3>Could not load activities</h3>
+          <p>{error}</p>
+        </div>
+      )}
+
+      {!error && loading && <p>Loading activities...</p>}
+
+      {!error && !loading && visible.length === 0 ? (
         <div className="student-empty student-empty-dashed">
           <span className="student-empty-icon">
             <Icon name="calendar" />
           </span>
-          <h3>
-            {tab === "interested" ? "No interested activities yet" : "No cancelled activities"}
-          </h3>
+          <h3>{tab === "interested" ? "No interested activities yet" : "No upcoming activities"}</h3>
           <p>
             {tab === "interested"
               ? "Open an activity and select Mark interest to keep it here."
-              : "Cancelled activities will appear here."}
+              : "New activities will appear here when club managers publish them."}
           </p>
         </div>
-      ) : (
+      ) : null}
+
+      {!error && !loading && visible.length > 0 && (
         <ul className="student-panel activities-list">
-          {visible.map((activity) => (
-            <li
-              key={activity.id}
-              className={activity.cancelled ? "activities-row is-cancelled" : "activities-row"}
-            >
-              <span className="activities-date">
-                <strong>{activity.day}</strong>
-                <small>{activity.month}</small>
-              </span>
+          {visible.map((activity) => {
+            const date = new Date(activity.dateTime);
+            const isInterested = interestedIds.includes(activity.id);
 
-              <div className="activities-text">
-                <h2>
-                  {activity.title}
-                  {activity.cancelled && (
-                    <span className="student-badge student-badge-red">Cancelled</span>
-                  )}
-                  {interested.includes(activity.id) && !activity.cancelled && (
-                    <span className="student-badge student-badge-green">Interested</span>
-                  )}
-                </h2>
-                <p>{activity.host}</p>
-                <p className="activities-meta">
-                  <Icon name="calendar" size={14} />
-                  <span>
-                    {activity.weekday} · {activity.time}
-                  </span>
-                  <span>{activity.place}</span>
-                </p>
-              </div>
+            return (
+              <li key={activity.id} className="activities-row">
+                <span className="activities-date">
+                  <strong>{date.toLocaleDateString("en-GB", { day: "2-digit" })}</strong>
+                  <small>
+                    {date.toLocaleDateString("en-US", { month: "short" }).toUpperCase()}
+                  </small>
+                </span>
 
-              {activity.cancelled ? (
-                <button type="button" className="student-button-outline" disabled>
-                  Unavailable
-                </button>
-              ) : (
+                <div className="activities-text">
+                  <h2>
+                    {activity.title}
+                    {isInterested && (
+                      <span className="student-badge student-badge-green">Interested</span>
+                    )}
+                  </h2>
+                  <p>{activity.description}</p>
+                  <p className="activities-meta">
+                    <Icon name="calendar" size={14} />
+                    <span>
+                      {date.toLocaleDateString("en-US", { weekday: "long" })} ·{" "}
+                      {date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}
+                    </span>
+                    <span>{activity.location}</span>
+                  </p>
+                </div>
+
                 <button
                   type="button"
                   className="student-button-outline"
@@ -110,9 +159,9 @@ export default function StudentActivities({ interested, onOpenActivity, onArrang
                 >
                   View activity
                 </button>
-              )}
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

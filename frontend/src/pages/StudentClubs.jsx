@@ -1,22 +1,42 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Icon from "../components/StudentIcon";
-import { clubs } from "../data/studentData";
+import { getClubs } from "../services/clubService";
 import "./StudentClubs.css";
 
-const membershipLabels = {
-  pending: { text: "Request pending", tone: "student-badge-amber" },
-  member: { text: "Member", tone: "student-badge-green" },
-};
+function initials(name = "") {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part.charAt(0))
+    .join("")
+    .toUpperCase();
+}
 
-export default function StudentClubs({ memberships, proposal, onOpenClub, onPropose }) {
+export default function StudentClubs({ onOpenClub, onPropose }) {
   const [search, setSearch] = useState("");
-  const text = search.trim().toLowerCase();
+  const [clubs, setClubs] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const visibleClubs = clubs.filter((club) =>
-    [club.name, club.summary, ...club.tags].some((value) =>
-      value.toLowerCase().includes(text)
-    )
-  );
+  useEffect(() => {
+    const timer = window.setTimeout(async () => {
+      setLoading(true);
+      setError("");
+
+      try {
+        const response = await getClubs(search.trim());
+        setClubs(Array.isArray(response?.data) ? response.data : []);
+      } catch (requestError) {
+        setClubs([]);
+        setError(requestError.message || "Could not load clubs.");
+      } finally {
+        setLoading(false);
+      }
+    }, 250);
+
+    return () => window.clearTimeout(timer);
+  }, [search]);
 
   return (
     <section>
@@ -31,16 +51,6 @@ export default function StudentClubs({ memberships, proposal, onOpenClub, onProp
         </button>
       </header>
 
-      {proposal && (
-        <div className="student-notice" role="status">
-          <Icon name="check" />
-          <div>
-            <strong>{proposal.name} is awaiting review</strong>
-            <small>Pending proposals stay out of this directory until an administrator approves them.</small>
-          </div>
-        </div>
-      )}
-
       <label className="student-search clubs-search">
         <Icon name="search" />
         <input
@@ -51,7 +61,16 @@ export default function StudentClubs({ memberships, proposal, onOpenClub, onProp
         />
       </label>
 
-      {visibleClubs.length === 0 ? (
+      {error && (
+        <div className="student-empty student-empty-dashed" role="alert">
+          <h3>Could not load communities</h3>
+          <p>{error}</p>
+        </div>
+      )}
+
+      {!error && loading && <p>Loading communities...</p>}
+
+      {!error && !loading && clubs.length === 0 ? (
         <div className="student-empty student-empty-dashed">
           <span className="student-empty-icon">
             <Icon name="search" />
@@ -59,37 +78,30 @@ export default function StudentClubs({ memberships, proposal, onOpenClub, onProp
           <h3>No communities match your search</h3>
           <p>Try a different name or interest, or propose a new community.</p>
         </div>
-      ) : (
-        <ul className="clubs-grid">
-          {visibleClubs.map((club) => {
-            const membership = membershipLabels[memberships[club.id]];
+      ) : null}
 
-            return (
-              <li key={club.id} className="clubs-card">
-                <span className="clubs-logo">{club.initials}</span>
-                <div className="clubs-badges">
-                  <span className="student-badge student-badge-green">
-                    Approved Community
-                  </span>
-                  {membership && (
-                    <span className={`student-badge ${membership.tone}`}>
-                      {membership.text}
-                    </span>
-                  )}
-                </div>
-                <h2>{club.name}</h2>
-                <p>{club.summary}</p>
-                <small>{club.tags.join(" · ")}</small>
-                <button
-                  type="button"
-                  className="student-button-outline"
-                  onClick={() => onOpenClub(club.id)}
-                >
-                  View club
-                </button>
-              </li>
-            );
-          })}
+      {!error && !loading && clubs.length > 0 && (
+        <ul className="clubs-grid">
+          {clubs.map((club) => (
+            <li key={club.id} className="clubs-card">
+              <span className="clubs-logo">{initials(club.name)}</span>
+              <div className="clubs-badges">
+                <span className="student-badge student-badge-green">
+                  Approved Community
+                </span>
+              </div>
+              <h2>{club.name}</h2>
+              <p>{club.description}</p>
+              <small>{(club.interests || []).join(" · ")}</small>
+              <button
+                type="button"
+                className="student-button-outline"
+                onClick={() => onOpenClub(club.id)}
+              >
+                View club
+              </button>
+            </li>
+          ))}
         </ul>
       )}
     </section>

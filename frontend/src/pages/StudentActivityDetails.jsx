@@ -1,31 +1,114 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Icon from "../components/StudentIcon";
+import { getCurrentUser } from "../services/authService";
 import {
-  countShared,
-  getFirstName,
-  getSharedAttributes,
-  students,
-} from "../data/studentData";
+  getActivity,
+  getCompanions,
+  getInterestedStudents,
+  markInterest,
+} from "../services/activityService";
+import { normalizeStudent } from "../services/studentService";
 import "./StudentActivities.css";
 
+function sameId(left, right) {
+  return String(left || "") === String(right || "");
+}
+
 export default function StudentActivityDetails({
-  activity,
-  profile,
-  joinedClubs,
-  isInterested,
-  invitedIds,
+  activityId,
   onBack,
-  onMarkInterest,
-  onInvite,
   onOpenProfile,
 }) {
+  const [activity, setActivity] = useState(null);
+  const [isInterested, setIsInterested] = useState(false);
+  const [companions, setCompanions] = useState([]);
   const [showCompanions, setShowCompanions] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [marking, setMarking] = useState(false);
+  const [error, setError] = useState("");
 
-  // Students who also marked interest in this activity.
-  const companions = students.filter((student) =>
-    student.interestedActivities.includes(activity.id)
-  );
-  const lastInvited = students.find((student) => student.id === invitedIds[invitedIds.length - 1]);
+  async function loadInterestState() {
+    const [interestedResponse, meResponse] = await Promise.all([
+      getInterestedStudents(activityId),
+      getCurrentUser(),
+    ]);
+
+    const currentUserId = meResponse?.data?.user?.id;
+    const interestedStudents = Array.isArray(interestedResponse?.data)
+      ? interestedResponse.data
+      : [];
+
+    setIsInterested(interestedStudents.some((student) => sameId(student.id, currentUserId)));
+  }
+
+  useEffect(() => {
+    async function loadActivity() {
+      setLoading(true);
+      setError("");
+
+      try {
+        const response = await getActivity(activityId);
+        setActivity(response?.data || null);
+        await loadInterestState();
+      } catch (requestError) {
+        setError(requestError.message || "Could not load this activity.");
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadActivity();
+  }, [activityId]);
+
+  async function handleMarkInterest() {
+    setMarking(true);
+    setError("");
+
+    try {
+      await markInterest(activityId);
+      setIsInterested(true);
+    } catch (requestError) {
+      setError(requestError.message || "Could not mark interest.");
+    } finally {
+      setMarking(false);
+    }
+  }
+
+  async function handleOpenCompanions() {
+    setError("");
+
+    try {
+      const response = await getCompanions(activityId);
+      setCompanions((Array.isArray(response?.data) ? response.data : []).map(normalizeStudent));
+      setShowCompanions(true);
+    } catch (requestError) {
+      setError(requestError.message || "Could not load companions.");
+    }
+  }
+
+  if (loading) {
+    return <p>Loading activity...</p>;
+  }
+
+  if (error && !activity) {
+    return (
+      <section>
+        <button type="button" className="student-back" onClick={onBack}>
+          ← Back to activities
+        </button>
+        <div className="student-empty student-empty-dashed" role="alert">
+          <h3>Could not load activity</h3>
+          <p>{error}</p>
+        </div>
+      </section>
+    );
+  }
+
+  if (!activity) {
+    return null;
+  }
+
+  const date = new Date(activity.dateTime);
 
   return (
     <section>
@@ -35,34 +118,32 @@ export default function StudentActivityDetails({
 
       <header className="activity-details-header">
         <span className="activity-details-date">
-          <strong>{activity.day}</strong>
+          <strong>{date.toLocaleDateString("en-GB", { day: "2-digit" })}</strong>
           <small>
-            {activity.month.charAt(0) + activity.month.slice(1).toLowerCase()} {activity.year}
+            {date.toLocaleDateString("en-US", { month: "short", year: "numeric" })}
           </small>
         </span>
 
         <div className="activity-details-title">
-          <span className="student-badge">{activity.category}</span>
+          <span className="student-badge">Campus Activity</span>
           <h1>{activity.title}</h1>
-          <p>
-            Hosted by <strong>{activity.host}</strong>
-          </p>
+          <p>{activity.description}</p>
         </div>
 
         <div className="activity-details-actions">
           <button
             type="button"
             className="student-button-outline"
-            disabled={isInterested}
-            onClick={onMarkInterest}
+            disabled={isInterested || marking}
+            onClick={handleMarkInterest}
           >
-            {isInterested ? "Interested" : "Mark interest"}
+            {isInterested ? "Interested" : marking ? "Saving..." : "Mark interest"}
           </button>
           <button
             type="button"
             className="student-button"
             disabled={!isInterested}
-            onClick={() => setShowCompanions(true)}
+            onClick={handleOpenCompanions}
           >
             <Icon name="people" />
             Find a companion
@@ -70,25 +151,16 @@ export default function StudentActivityDetails({
         </div>
       </header>
 
-      {lastInvited && (
-        <div className="student-notice" role="status">
-          <Icon name="inbox" />
-          <div>
-            <strong>Companion invitation pending</strong>
-            <small>
-              {getFirstName(lastInvited.name)} can respond in Invitations. Your
-              connection request is handled separately.
-            </small>
-          </div>
-        </div>
+      {error && (
+        <p className="profile-error" role="alert">
+          {error}
+        </p>
       )}
 
       <div className="activity-details-grid">
         <article className="student-panel student-panel-body">
           <h2 className="activity-details-card-title">About this activity</h2>
-          <p className="activity-details-text">{activity.about}</p>
-          <h2 className="activity-details-card-title">What to bring</h2>
-          <p className="activity-details-text">{activity.bring}</p>
+          <p className="activity-details-text">{activity.description}</p>
         </article>
 
         <article className="student-panel student-panel-body">
@@ -96,19 +168,22 @@ export default function StudentActivityDetails({
           <dl className="activity-details-facts">
             <div>
               <dt>Date</dt>
-              <dd>{activity.fullDate}</dd>
+              <dd>
+                {date.toLocaleDateString("en-US", {
+                  weekday: "long",
+                  day: "numeric",
+                  month: "long",
+                  year: "numeric",
+                })}
+              </dd>
             </div>
             <div>
               <dt>Time</dt>
-              <dd>{activity.timeRange}</dd>
+              <dd>{date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}</dd>
             </div>
             <div>
               <dt>Location</dt>
               <dd>{activity.location}</dd>
-            </div>
-            <div>
-              <dt>Organizer</dt>
-              <dd>{activity.host}</dd>
             </div>
           </dl>
         </article>
@@ -119,8 +194,7 @@ export default function StudentActivityDetails({
         <div>
           <strong>Looking for company?</strong>
           <small>
-            Mark interest first, then find students who are also interested.
-            Invitations and connection requests remain separate.
+            Mark interest first, then see other students who are interested in the same activity.
           </small>
         </div>
       </div>
@@ -151,76 +225,44 @@ export default function StudentActivityDetails({
             </div>
 
             {companions.length === 0 ? (
-              <p className="activity-details-text">
-                No other students have marked interest yet.
-              </p>
+              <p className="activity-details-text">No other students have marked interest yet.</p>
             ) : (
               <ul className="companion-list">
-                {companions.map((student) => {
-                  const shared = getSharedAttributes(profile, student, joinedClubs);
-                  const invited = invitedIds.includes(student.id);
-                  const detail = shared.courses[0]
-                    ? `Shared course: ${shared.courses[0]}`
-                    : `Interested in ${student.interests[0]}`;
-
-                  return (
-                    <li key={student.id} className="companion-row">
-                      <span className="student-avatar student-avatar-large">
-                        {student.initials}
-                      </span>
-                      <div className="companion-text">
-                        <p className="companion-name">
-                          {student.name}
-                          {countShared(shared) >= 2 && (
-                            <span className="student-badge student-badge-green">
-                              Strong Match
-                            </span>
-                          )}
-                        </p>
-                        <small>
-                          {student.major} · {detail}
-                        </small>
-                        <div className="student-chips">
-                          {[...new Set([...student.interests.slice(0, 2), ...shared.courses])].map(
-                            (tag) => (
-                              <span key={tag}>{tag}</span>
-                            )
-                          )}
-                        </div>
+                {companions.map((student) => (
+                  <li key={student.id} className="companion-row">
+                    <span className="student-avatar">{student.initials}</span>
+                    <div>
+                      <strong>{student.name}</strong>
+                      <small>{student.major || "Student"}</small>
+                      <div className="student-chips">
+                        {student.interests.slice(0, 3).map((tag) => (
+                          <span key={tag}>{tag}</span>
+                        ))}
                       </div>
-                      <div className="companion-actions">
-                        <button
-                          type="button"
-                          className="student-button-outline"
-                          onClick={() => onOpenProfile(student.id)}
-                        >
-                          View profile
-                        </button>
-                        <button
-                          type="button"
-                          className="student-button"
-                          disabled={invited}
-                          onClick={() => {
-                            onInvite(student);
-                            setShowCompanions(false);
-                          }}
-                        >
-                          {invited ? "Invited" : "Invite companion"}
-                        </button>
-                      </div>
-                    </li>
-                  );
-                })}
+                    </div>
+                    <div className="companion-actions">
+                      <button
+                        type="button"
+                        className="student-button-outline"
+                        onClick={() => onOpenProfile(student.id)}
+                      >
+                        View profile
+                      </button>
+                      <button type="button" className="student-button" disabled>
+                        Invite in next step
+                      </button>
+                    </div>
+                  </li>
+                ))}
               </ul>
             )}
 
             <div className="student-info">
               <Icon name="people" />
               <div>
-                <strong>Separate decisions</strong>
+                <strong>Companion invitations come next</strong>
                 <small>
-                  Students may accept the activity invitation without accepting a
-                  connection request. Messaging requires an accepted connection.
+                  The companion list is real now. Sending the invitation will be connected with Task 82.
                 </small>
               </div>
             </div>

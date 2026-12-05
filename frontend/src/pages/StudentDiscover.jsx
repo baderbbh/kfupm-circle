@@ -1,111 +1,252 @@
-import { useState } from "react";
+import {
+  useEffect,
+  useState,
+} from "react";
 import Icon from "../components/StudentIcon";
 import {
-  countShared,
-  getSharedAttributes,
-  students,
-} from "../data/studentData";
+  getCategories,
+} from "../services/categoryService";
+import {
+  getStudents,
+  normalizeStudent,
+} from "../services/studentService";
 import "./StudentDiscover.css";
 
-const emptyFilters = { major: "", course: "", club: "", interest: "" };
-const startingFilters = { ...emptyFilters, course: "SWE 363", interest: "Game development" };
+const emptyFilters = {
+  major: "",
+  course: "",
+  interest: "",
+};
 
-// Builds a sorted list of every value used by the sample students.
-function collect(key) {
-  const values = students.flatMap((student) =>
-    Array.isArray(student[key]) ? student[key] : [student[key]]
-  );
-  return [...new Set(values)].sort();
-}
-
-const filterFields = [
-  { key: "major", label: "Major", any: "Any major", options: collect("major") },
-  { key: "course", label: "Course", any: "Any course", options: collect("courses") },
-  { key: "club", label: "Club", any: "Any club", options: collect("clubs") },
-  { key: "interest", label: "Interest", any: "Any interest", options: collect("interests") },
-];
-
-function matches(student, search, filters) {
-  const text = search.trim().toLowerCase();
-  const searchable = [
-    student.name,
-    ...student.courses,
-    ...student.clubs,
-    ...student.interests,
-  ].map((value) => value.toLowerCase());
-
-  // Every selected filter must match (AND matching).
-  return (
-    (!text || searchable.some((value) => value.includes(text))) &&
-    (!filters.major || student.major === filters.major) &&
-    (!filters.course || student.courses.includes(filters.course)) &&
-    (!filters.club || student.clubs.includes(filters.club)) &&
-    (!filters.interest || student.interests.includes(filters.interest))
-  );
-}
-
-export default function StudentDiscover({ profile, joinedClubs, onOpenProfile }) {
-  // Draft values change while typing; results update only after Apply.
-  const [search, setSearch] = useState("");
-  const [filters, setFilters] = useState(startingFilters);
-  const [applied, setApplied] = useState({ search: "", filters: startingFilters });
-
-  const results = students.filter((student) =>
-    matches(student, applied.search, applied.filters)
-  );
-
-  const selected = Object.values(applied.filters).filter(Boolean);
-  if (applied.search.trim()) {
-    selected.unshift(`“${applied.search.trim()}”`);
+function namesFromResponse(response) {
+  if (!Array.isArray(response?.data)) {
+    return [];
   }
+
+  return response.data
+    .map((item) => item.name)
+    .filter(Boolean)
+    .sort();
+}
+
+export default function StudentDiscover({
+  onOpenProfile,
+}) {
+  const [search, setSearch] =
+    useState("");
+
+  const [filters, setFilters] =
+    useState(emptyFilters);
+
+  const [students, setStudents] =
+    useState([]);
+
+  const [majorOptions, setMajorOptions] =
+    useState([]);
+
+  const [courseOptions, setCourseOptions] =
+    useState([]);
+
+  const [
+    interestOptions,
+    setInterestOptions,
+  ] = useState([]);
+
+  const [loading, setLoading] =
+    useState(true);
+
+  const [error, setError] =
+    useState("");
+
+  async function loadStudents(
+    nextSearch = "",
+    nextFilters = emptyFilters
+  ) {
+    setLoading(true);
+    setError("");
+
+    try {
+      const response = await getStudents({
+        search: nextSearch.trim(),
+        major: nextFilters.major,
+        course: nextFilters.course,
+        interest: nextFilters.interest,
+      });
+
+      setStudents(
+        (response?.data || []).map(
+          normalizeStudent
+        )
+      );
+    } catch (requestError) {
+      setStudents([]);
+
+      setError(
+        requestError.message ||
+          "Could not load students."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    async function loadPage() {
+      try {
+        const [
+          majorsResponse,
+          coursesResponse,
+          interestsResponse,
+        ] = await Promise.all([
+          getCategories("major"),
+          getCategories("course"),
+          getCategories("interest"),
+        ]);
+
+        setMajorOptions(
+          namesFromResponse(
+            majorsResponse
+          )
+        );
+
+        setCourseOptions(
+          namesFromResponse(
+            coursesResponse
+          )
+        );
+
+        setInterestOptions(
+          namesFromResponse(
+            interestsResponse
+          )
+        );
+      } catch {
+        // Search still works if category
+        // options fail to load.
+      }
+
+      await loadStudents();
+    }
+
+    loadPage();
+  }, []);
 
   function handleApply(event) {
     event.preventDefault();
-    setApplied({ search, filters });
+
+    loadStudents(
+      search,
+      filters
+    );
   }
 
   function clearFilters() {
     setSearch("");
     setFilters(emptyFilters);
-    setApplied({ search: "", filters: emptyFilters });
+    loadStudents("", emptyFilters);
+  }
+
+  const filterFields = [
+    {
+      key: "major",
+      label: "Major",
+      any: "Any major",
+      options: majorOptions,
+    },
+    {
+      key: "course",
+      label: "Course",
+      any: "Any course",
+      options: courseOptions,
+    },
+    {
+      key: "interest",
+      label: "Interest",
+      any: "Any interest",
+      options: interestOptions,
+    },
+  ];
+
+  const selected =
+    Object.values(filters).filter(Boolean);
+
+  if (search.trim()) {
+    selected.unshift(
+      `“${search.trim()}”`
+    );
   }
 
   return (
     <section>
       <header className="student-heading">
         <div>
-          <h1>Discover students</h1>
-          <p>Find people through the courses, communities, and interests you share.</p>
+          <h1>
+            Discover students
+          </h1>
+
+          <p>
+            Find people through the
+            courses and interests you
+            share.
+          </p>
         </div>
       </header>
 
-      <form className="discover-filters" onSubmit={handleApply}>
+      <form
+        className="discover-filters"
+        onSubmit={handleApply}
+      >
         <label className="student-search">
           <Icon name="search" />
+
           <input
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search by name, course, club, or interest"
-            aria-label="Search by name, course, club, or interest"
+            onChange={(event) =>
+              setSearch(
+                event.target.value
+              )
+            }
+            placeholder="Search by student name"
+            aria-label="Search students by name"
           />
         </label>
 
         <div className="discover-filter-grid">
           {filterFields.map((field) => (
-            <label key={field.key} className="discover-filter">
-              <span>{field.label}</span>
+            <label
+              key={field.key}
+              className="discover-filter"
+            >
+              <span>
+                {field.label}
+              </span>
+
               <select
-                value={filters[field.key]}
+                value={
+                  filters[field.key]
+                }
                 onChange={(event) =>
-                  setFilters({ ...filters, [field.key]: event.target.value })
+                  setFilters({
+                    ...filters,
+                    [field.key]:
+                      event.target.value,
+                  })
                 }
               >
-                <option value="">{field.any}</option>
-                {field.options.map((option) => (
-                  <option key={option} value={option}>
-                    {option}
-                  </option>
-                ))}
+                <option value="">
+                  {field.any}
+                </option>
+
+                {field.options.map(
+                  (option) => (
+                    <option
+                      key={option}
+                      value={option}
+                    >
+                      {option}
+                    </option>
+                  )
+                )}
               </select>
             </label>
           ))}
@@ -113,89 +254,176 @@ export default function StudentDiscover({ profile, joinedClubs, onOpenProfile })
 
         <div className="discover-filter-footer">
           <p>
-            <strong>AND matching</strong> · Results must match every selected filter
+            <strong>
+              AND matching
+            </strong>{" "}
+            · Results must match every
+            selected filter
           </p>
+
           <div>
-            <button type="button" className="student-button-quiet" onClick={clearFilters}>
+            <button
+              type="button"
+              className="student-button-quiet"
+              onClick={clearFilters}
+              disabled={loading}
+            >
               Clear filters
             </button>
-            <button type="submit" className="student-button">
-              Apply filters
+
+            <button
+              type="submit"
+              className="student-button"
+              disabled={loading}
+            >
+              {loading
+                ? "Loading..."
+                : "Apply filters"}
             </button>
           </div>
         </div>
       </form>
 
-      {results.length === 0 ? (
-        <div className="student-empty student-empty-dashed discover-empty">
-          <span className="student-empty-icon">
-            <Icon name="search" />
-          </span>
-          <h3>No students match these filters</h3>
-          <p>
-            Your selected filters are still applied. Try removing one filter or
-            searching for a broader interest.
-          </p>
-          <button type="button" className="student-button-outline" onClick={clearFilters}>
-            Clear all filters
+      {error && (
+        <div
+          className="student-empty student-empty-dashed discover-empty"
+          role="alert"
+        >
+          <h3>
+            Could not load students
+          </h3>
+
+          <p>{error}</p>
+
+          <button
+            type="button"
+            className="student-button-outline"
+            onClick={() =>
+              loadStudents(
+                search,
+                filters
+              )
+            }
+          >
+            Try again
           </button>
         </div>
-      ) : (
-        <>
-          <p className="discover-count">
-            <strong>
-              {results.length} {results.length === 1 ? "student" : "students"}
-            </strong>
-            <span>
-              {selected.length > 0
-                ? `matching ${selected.join(" + ")}`
-                : "showing everyone in your campus circle"}
-            </span>
-          </p>
-
-          <ul className="discover-results">
-            {results.map((student) => {
-              const shared = getSharedAttributes(profile, student, joinedClubs);
-              const sharedCount = countShared(shared);
-              // Show shared items first, then the student's other interests.
-              const highlights = [
-                ...new Set([
-                  ...shared.courses,
-                  ...shared.interests,
-                  ...shared.clubs,
-                  ...student.interests,
-                ]),
-              ].slice(0, 3);
-
-              return (
-                <li key={student.id} className="discover-result">
-                  <span className="student-avatar student-avatar-large">
-                    {student.initials}
-                  </span>
-                  <div className="discover-result-text">
-                    <h2>{student.name}</h2>
-                    <p>{student.major}</p>
-                    <p className="discover-shared">
-                      <Icon name="check" size={13} />
-                      <strong>
-                        {sharedCount} shared {sharedCount === 1 ? "attribute" : "attributes"}
-                      </strong>
-                      <span>{highlights.join(" · ")}</span>
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className="student-button-outline"
-                    onClick={() => onOpenProfile(student.id)}
-                  >
-                    View profile
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </>
       )}
+
+      {!error &&
+        !loading &&
+        students.length === 0 && (
+          <div className="student-empty student-empty-dashed discover-empty">
+            <span className="student-empty-icon">
+              <Icon name="search" />
+            </span>
+
+            <h3>
+              No students match these
+              filters
+            </h3>
+
+            <p>
+              Try removing one of the
+              filters or searching for
+              another student.
+            </p>
+
+            <button
+              type="button"
+              className="student-button-outline"
+              onClick={clearFilters}
+            >
+              Clear all filters
+            </button>
+          </div>
+        )}
+
+      {!error &&
+        !loading &&
+        students.length > 0 && (
+          <>
+            <p className="discover-count">
+              <strong>
+                {students.length}{" "}
+                {students.length === 1
+                  ? "student"
+                  : "students"}
+              </strong>
+
+              <span>
+                {selected.length > 0
+                  ? `matching ${selected.join(
+                      " + "
+                    )}`
+                  : "showing available students"}
+              </span>
+            </p>
+
+            <ul className="discover-results">
+              {students.map(
+                (student) => {
+                  const highlights = [
+                    ...student.courses,
+                    ...student.interests,
+                  ].slice(0, 3);
+
+                  return (
+                    <li
+                      key={student.id}
+                      className="discover-result"
+                    >
+                      <span className="student-avatar student-avatar-large">
+                        {
+                          student.initials
+                        }
+                      </span>
+
+                      <div className="discover-result-text">
+                        <h2>
+                          {student.name}
+                        </h2>
+
+                        <p>
+                          {student.major ||
+                            "Profile not completed"}
+                        </p>
+
+                        <p className="discover-shared">
+                          <Icon
+                            name="check"
+                            size={13}
+                          />
+
+                          <span>
+                            {highlights.length >
+                            0
+                              ? highlights.join(
+                                  " · "
+                                )
+                              : "No profile details available"}
+                          </span>
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        className="student-button-outline"
+                        onClick={() =>
+                          onOpenProfile(
+                            student.id
+                          )
+                        }
+                      >
+                        View profile
+                      </button>
+                    </li>
+                  );
+                }
+              )}
+            </ul>
+          </>
+        )}
     </section>
   );
 }

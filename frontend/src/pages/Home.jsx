@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import Icon from "../components/StudentIcon";
 import {
-  activities,
-  clubs,
   getFirstName,
   getInitials,
   startingConnections,
@@ -92,15 +90,12 @@ export default function Home({ profile, onAccountAccess, onProfileChange }) {
   const [reportSubject, setReportSubject] = useState(null);
   const [conversations, setConversations] = useState(startingConversations);
   const [memberships, setMemberships] = useState({});
-  const [proposal, setProposal] = useState(null);
   const [interested, setInterested] = useState([]);
   const [invitations, setInvitations] = useState(startingInvitations);
 
-  // Clubs from the profile plus clubs joined in this session.
-  const joinedClubs = [
-    ...(profile.clubs || []),
-    ...clubs.filter((club) => memberships[club.id] === "member").map((club) => club.name),
-  ];
+  // Real club membership is handled by the club API. Keep profile clubs only
+  // for older shared-attribute views until those screens are migrated.
+  const joinedClubs = profile.clubs || [];
 
   useEffect(() => {
     if (!toast) {
@@ -181,28 +176,6 @@ export default function Home({ profile, onAccountAccess, onProfileChange }) {
       `Request accepted by ${getFirstName(student.name)}`,
       "You can now message each other."
     );
-  }
-
-  function requestMembership(club) {
-    setMemberships({ ...memberships, [club.id]: "pending" });
-    showToast("Membership requested", "The club manager will review your request.");
-  }
-
-  function leaveClub(club) {
-    const remaining = { ...memberships };
-    delete remaining[club.id];
-    setMemberships(remaining);
-    showToast(`You left ${club.name}`, "You can request membership again at any time.");
-  }
-
-  function submitProposal(details) {
-    setProposal(details);
-    showToast("Proposal submitted", "Administrators will review your community proposal.");
-  }
-
-  function markInterest(activity) {
-    setInterested([...interested, activity.id]);
-    showToast("Interest recorded", "You can now discover other interested students.");
   }
 
   // Inviting a companion also sends a connection request if needed.
@@ -353,8 +326,6 @@ export default function Home({ profile, onAccountAccess, onProfileChange }) {
     if (view.name === "clubs") {
       return (
         <StudentClubs
-          memberships={memberships}
-          proposal={proposal}
           onOpenClub={(id) => openView("club", id)}
           onPropose={() => openView("proposal")}
         />
@@ -362,16 +333,11 @@ export default function Home({ profile, onAccountAccess, onProfileChange }) {
     }
 
     if (view.name === "club") {
-      const club = clubs.find((item) => item.id === view.id);
-
       return (
         <StudentClubDetails
-          club={club}
-          membership={memberships[club.id]}
+          clubId={view.id}
           onBack={() => openView("clubs")}
-          onRequest={() => requestMembership(club)}
-          onLeave={() => leaveClub(club)}
-          onReport={() => setReportSubject(club.name)}
+          onReport={(club) => setReportSubject(club.name)}
           onOpenActivity={(id) => openView("activity", id)}
         />
       );
@@ -380,7 +346,6 @@ export default function Home({ profile, onAccountAccess, onProfileChange }) {
     if (view.name === "activities") {
       return (
         <StudentActivities
-          interested={interested}
           onOpenActivity={(id) => openView("activity", id)}
           onArrange={() => openView("invitations")}
         />
@@ -388,24 +353,10 @@ export default function Home({ profile, onAccountAccess, onProfileChange }) {
     }
 
     if (view.name === "activity") {
-      const activity = activities.find((item) => item.id === view.id);
-      const invitedIds = invitations
-        .filter(
-          (item) => item.direction === "outgoing" && item.activityId === activity.id
-        )
-        .map((item) => item.personId)
-        .reverse();
-
       return (
         <StudentActivityDetails
-          activity={activity}
-          profile={profile}
-          joinedClubs={joinedClubs}
-          isInterested={interested.includes(activity.id)}
-          invitedIds={invitedIds}
+          activityId={view.id}
           onBack={() => openView("activities")}
-          onMarkInterest={() => markInterest(activity)}
-          onInvite={(student) => inviteCompanion(student, activity)}
           onOpenProfile={(id) => openView("profile", id)}
         />
       );
@@ -430,31 +381,28 @@ export default function Home({ profile, onAccountAccess, onProfileChange }) {
     if (view.name === "proposal") {
       return (
         <StudentCommunityProposal
-          proposal={proposal}
-          onSubmit={submitProposal}
           onBack={() => openView("clubs")}
+          onSubmitted={(club) => {
+            showToast(
+              "Proposal submitted",
+              `${club?.name || "Your community"} is awaiting administrator review.`
+            );
+          }}
         />
       );
     }
 
     if (view.name === "profile") {
-      const student = students.find((item) => item.id === view.id);
-      const activity = activities.find(
-        (item) => item.id === student.interestedActivities[0]
-      );
-
       return (
         <StudentProfileView
-          student={student}
+          studentId={view.id}
           profile={profile}
-          joinedClubs={joinedClubs}
-          connection={connections[student.id]}
-          interestedIn={activity ? activity.title : null}
+          connection={connections[view.id]}
           onBack={() => openView("discover")}
-          onConnect={() => sendConnectionRequest(student)}
-          onAccept={() => acceptConnection(student)}
-          onMessage={() => openView("messages", student.id)}
-          onReport={() => setReportSubject(student.name)}
+          onConnect={sendConnectionRequest}
+          onAccept={acceptConnection}
+          onMessage={(student) => openView("messages", student.id)}
+          onReport={(student) => setReportSubject(student.name)}
         />
       );
     }
@@ -472,12 +420,7 @@ export default function Home({ profile, onAccountAccess, onProfileChange }) {
     ).length,
   };
 
-  // The profile breadcrumb includes the student's name.
-  let title = titles[view.name];
-  if (view.name === "profile") {
-    const student = students.find((item) => item.id === view.id);
-    title = `${title} — ${student.name}`;
-  }
+  const title = titles[view.name];
 
   return (
     <div className="home-wrapper">

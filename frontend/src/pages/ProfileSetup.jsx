@@ -1,11 +1,19 @@
-import { useState } from "react";
+import {
+  useEffect,
+  useState,
+} from "react";
 import TagField from "../components/TagField";
 import {
   availableCourses,
   majors,
   suggestedInterests,
 } from "../data/profileOptions";
-import { createProfile } from "../services/profileService";
+import {
+  getCategories,
+} from "../services/categoryService";
+import {
+  createProfile,
+} from "../services/profileService";
 import "./ProfileSetup.css";
 
 function splitList(value) {
@@ -13,6 +21,19 @@ function splitList(value) {
     .split(",")
     .map((item) => item.trim())
     .filter(Boolean);
+}
+
+function categoryNames(response, fallback) {
+  const items = response?.data;
+
+  if (!Array.isArray(items) || items.length === 0) {
+    return fallback;
+  }
+
+  return items
+    .map((item) => item.name)
+    .filter(Boolean)
+    .sort();
 }
 
 export default function ProfileSetup({
@@ -35,14 +56,62 @@ export default function ProfileSetup({
   const [activities, setActivities] =
     useState("");
 
-  const [error, setError] =
-    useState("");
+  const [majorOptions, setMajorOptions] =
+    useState(majors);
 
-  const [saved, setSaved] =
-    useState(false);
+  const [courseOptions, setCourseOptions] =
+    useState(availableCourses);
 
+  const [
+    interestOptions,
+    setInterestOptions,
+  ] = useState(suggestedInterests);
+
+  const [error, setError] = useState("");
   const [saving, setSaving] =
     useState(false);
+
+  useEffect(() => {
+    async function loadCategories() {
+      try {
+        const [
+          majorsResponse,
+          coursesResponse,
+          interestsResponse,
+        ] = await Promise.all([
+          getCategories("major"),
+          getCategories("course"),
+          getCategories("interest"),
+        ]);
+
+        setMajorOptions(
+          categoryNames(
+            majorsResponse,
+            majors
+          )
+        );
+
+        setCourseOptions(
+          categoryNames(
+            coursesResponse,
+            availableCourses
+          )
+        );
+
+        setInterestOptions(
+          categoryNames(
+            interestsResponse,
+            suggestedInterests
+          )
+        );
+      } catch {
+        // Keep the Phase 4 lists as a safe fallback
+        // if categories cannot be loaded.
+      }
+    }
+
+    loadCategories();
+  }, []);
 
   const initials = fullName
     .trim()
@@ -56,7 +125,6 @@ export default function ProfileSetup({
     event.preventDefault();
 
     setError("");
-    setSaved(false);
 
     if (
       !major ||
@@ -72,17 +140,16 @@ export default function ProfileSetup({
     setSaving(true);
 
     try {
-      const response = await createProfile({
-        major,
-        courses,
-        interests,
-        hobbies: splitList(hobbies),
-        preferredActivities:
-          splitList(activities),
-        bio: biography.trim(),
-      });
-
-      setSaved(true);
+      const response =
+        await createProfile({
+          major,
+          courses,
+          interests,
+          hobbies: splitList(hobbies),
+          preferredActivities:
+            splitList(activities),
+          bio: biography.trim(),
+        });
 
       onComplete(response?.data);
     } catch (requestError) {
@@ -169,7 +236,9 @@ export default function ProfileSetup({
           <div>
             <span>Student portal</span>
             <span> / </span>
-            <strong>Profile Setup</strong>
+            <strong>
+              Profile Setup
+            </strong>
           </div>
 
           <span className="verified-badge">
@@ -193,9 +262,6 @@ export default function ProfileSetup({
           <form
             className="profile-form"
             onSubmit={handleSave}
-            onChange={() =>
-              setSaved(false)
-            }
           >
             <section className="profile-section">
               <div className="profile-section-description">
@@ -244,7 +310,7 @@ export default function ProfileSetup({
                         Select your major
                       </option>
 
-                      {majors.map(
+                      {majorOptions.map(
                         (item) => (
                           <option
                             key={item}
@@ -265,8 +331,7 @@ export default function ProfileSetup({
                     </label>
 
                     <span>
-                      {biography.length} /
-                      500
+                      {biography.length} / 500
                     </span>
                   </div>
 
@@ -303,11 +368,8 @@ export default function ProfileSetup({
                 id="courses"
                 label="Current courses *"
                 values={courses}
-                options={availableCourses}
-                onChange={(values) => {
-                  setCourses(values);
-                  setSaved(false);
-                }}
+                options={courseOptions}
+                onChange={setCourses}
                 placeholder="Search courses..."
               />
             </section>
@@ -332,12 +394,9 @@ export default function ProfileSetup({
                   label="Interests *"
                   values={interests}
                   options={
-                    suggestedInterests
+                    interestOptions
                   }
-                  onChange={(values) => {
-                    setInterests(values);
-                    setSaved(false);
-                  }}
+                  onChange={setInterests}
                   placeholder="Add an interest..."
                 />
 
@@ -387,15 +446,6 @@ export default function ProfileSetup({
                 role="alert"
               >
                 {error}
-              </p>
-            )}
-
-            {saved && (
-              <p
-                className="profile-success"
-                role="status"
-              >
-                Your profile was saved.
               </p>
             )}
 
