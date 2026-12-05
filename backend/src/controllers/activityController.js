@@ -68,6 +68,15 @@ export async function markInterest(req, res) {
   sendSuccess(res, { message: 'Marked as interested', data: toItem(interest) });
 }
 
+// GET /api/activities/:id/interested
+// All students who marked interest, including the signed-in user, so the
+// front end can tell whether the user has already marked interest.
+export async function listInterested(req, res) {
+  await findVisibleActivity(req.validated.params.id);
+  const students = await getInterestedStudents(req.validated.params.id);
+  sendSuccess(res, { data: students.map(toStudent) });
+}
+
 // GET /api/activities/:id/companions
 export async function listCompanions(req, res) {
   await findVisibleActivity(req.validated.params.id);
