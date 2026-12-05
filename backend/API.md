@@ -152,6 +152,9 @@ Both return 403 unless the two students are connected.
 | PUT | `/api/activities/:id` | Club manager | Any of `title`, `description`, `dateTime`, `location` | 200, 409 if not active |
 | PATCH | `/api/activities/:id/cancel` | Club manager | | 200, 409 if not active |
 | POST | `/api/activities/:id/interest` | Student | | 200 (safe to repeat) |
+| GET | `/api/activities/:id/interested` | Signed in | | 200 students who marked interest, including the signed-in user (to check whether they already did), 404 |
+
+`GET /api/activities/:id/interested` is not in the planning document; it was added for the front end. Each student has the same shape as `GET /api/students`: `{ id, name, role, profile }`.
 
 ### Companion Matching
 
