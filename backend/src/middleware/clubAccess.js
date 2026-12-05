@@ -23,20 +23,12 @@ async function loadManagedClub(user, clubId) {
   return club;
 }
 
-// The club id comes from a route parameter, e.g. /clubs/:id/announcements.
+// The club id comes from a route parameter, e.g. /clubs/:id/announcements
+// or /clubs/:clubId/activities.
 // Sets req.club.
 export function requireClubManager(param = 'id') {
   return async (req, res, next) => {
     req.club = await loadManagedClub(req.user, req.params[param]);
-    next();
-  };
-}
-
-// The club id comes from the request body, e.g. { "clubId": "..." }.
-// Sets req.club.
-export function requireClubManagerFromBody(field = 'clubId') {
-  return async (req, res, next) => {
-    req.club = await loadManagedClub(req.user, req.body[field]);
     next();
   };
 }

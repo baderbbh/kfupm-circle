@@ -34,7 +34,7 @@ export async function authenticate(req, res, next) {
   }
 
   if (user.accountStatus === 'suspended') {
-    return next(new ApiError(403, 'This account is suspended', 'ACCOUNT_SUSPENDED'));
+    return next(new ApiError(403, 'This account is suspended'));
   }
 
   req.user = user;

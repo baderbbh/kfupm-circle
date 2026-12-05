@@ -17,23 +17,21 @@ function toApiError(err) {
 
   // Request body larger than the express.json limit
   if (err.type === 'entity.too.large') {
-    return new ApiError(413, 'Request body is too large', 'PAYLOAD_TOO_LARGE');
+    return new ApiError(413, 'Request body is too large');
   }
 
   // Mongoose schema validation failed
   if (err.name === 'ValidationError' && err.errors) {
-    const details = Object.values(err.errors).map((fieldError) => ({
-      field: fieldError.path,
-      message: fieldError.message,
-    }));
-    return ApiError.validation(details);
+    const errors = {};
+    for (const fieldError of Object.values(err.errors)) {
+      errors[fieldError.path] = fieldError.message;
+    }
+    return ApiError.validation(errors);
   }
 
   // A value could not be cast to the schema type, e.g. an invalid ObjectId
   if (err.name === 'CastError') {
-    return ApiError.badRequest(`Invalid value for ${err.path}`, [
-      { field: err.path, message: `"${err.value}" is not a valid ${err.kind}` },
-    ]);
+    return ApiError.validation({ [err.path]: `"${err.value}" is not a valid ${err.kind}` });
   }
 
   // MongoDB unique index violation
@@ -41,7 +39,6 @@ function toApiError(err) {
     const fields = Object.keys(err.keyValue || err.keyPattern || {});
     return ApiError.conflict(
       fields.length ? `${fields.join(', ')} already exists` : 'This resource already exists',
-      fields.map((field) => ({ field, message: `${field} must be unique` })),
     );
   }
 
@@ -65,7 +62,7 @@ function toApiError(err) {
   // Errors from other libraries that already carry an HTTP status
   const status = err.status || err.statusCode;
   if (status >= 400 && status < 500) {
-    return new ApiError(status, err.message, 'BAD_REQUEST');
+    return new ApiError(status, err.message);
   }
 
   return null;
@@ -80,8 +77,7 @@ export default function errorHandler(err, req, res, next) {
     return sendError(res, {
       status: apiError.status,
       message: apiError.message,
-      code: apiError.code,
-      details: apiError.details,
+      errors: apiError.errors,
     });
   }
 
@@ -90,7 +86,5 @@ export default function errorHandler(err, req, res, next) {
   return sendError(res, {
     status: 500,
     message: env.isProduction ? 'Something went wrong' : err.message,
-    code: 'INTERNAL_ERROR',
-    details: env.isProduction ? undefined : err.stack?.split('\n').slice(0, 5),
   });
 }
