@@ -1,45 +1,29 @@
-// Every API response uses one of these two shapes, so the front end can
-// always check `success` first.
+// Every API response uses one of these shapes (Task 3 of the planning
+// document), so the front end can always check `success` first.
 //
-// Success:
-// {
-//   "success": true,
-//   "message": "Club created",
-//   "data": { ... },
-//   "meta": { "page": 1, "limit": 20, "total": 57 }   <- only for lists
-// }
-//
-// Error:
-// {
-//   "success": false,
-//   "message": "Email is already registered",
-//   "error": {
-//     "code": "CONFLICT",
-//     "details": [ ... ]                               <- only when useful
-//   }
-// }
+// Success:            { "success": true, "message": "Profile updated successfully", "data": {} }
+// Success with list:  { "success": true, "data": [] }
+// Error:              { "success": false, "message": "Profile not found" }
+// Validation error:   { "success": false, "message": "Invalid input",
+//                       "errors": { "email": "A valid KFUPM email is required" } }
 
-export function sendSuccess(res, { status = 200, message = 'OK', data = null, meta } = {}) {
-  const body = { success: true, message, data };
-  if (meta) {
-    body.meta = meta;
+export function sendSuccess(res, { status = 200, message, data = null } = {}) {
+  const body = { success: true };
+  if (message) {
+    body.message = message;
   }
+  body.data = data;
   return res.status(status).json(body);
 }
 
-export function sendCreated(res, { message = 'Created', data = null } = {}) {
+export function sendCreated(res, { message = 'Created successfully', data = null } = {}) {
   return sendSuccess(res, { status: 201, message, data });
 }
 
-// 204 responses have no body.
-export function sendNoContent(res) {
-  return res.status(204).end();
-}
-
-export function sendError(res, { status = 500, message = 'Something went wrong', code = 'INTERNAL_ERROR', details } = {}) {
-  const error = { code };
-  if (details) {
-    error.details = details;
+export function sendError(res, { status = 500, message = 'Something went wrong', errors } = {}) {
+  const body = { success: false, message };
+  if (errors) {
+    body.errors = errors;
   }
-  return res.status(status).json({ success: false, message, error });
+  return res.status(status).json(body);
 }

@@ -26,7 +26,12 @@ export function generateVerificationCode() {
   return crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
 }
 
-// Verification codes are short-lived, so a fast SHA-256 hash is enough.
+// Random token for password reset links (64 hex characters)
+export function generateResetToken() {
+  return crypto.randomBytes(32).toString('hex');
+}
+
+// Verification codes and reset tokens are short-lived, so a fast SHA-256 hash is enough.
 export function hashCode(code) {
   return crypto.createHash('sha256').update(String(code)).digest('hex');
 }
