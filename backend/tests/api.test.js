@@ -436,6 +436,15 @@ test('activity routes', async () => {
   expectOk(await api('POST', `${path}/interest`, { token: sara.token }));
   expectOk(await api('POST', `${path}/interest`, { token: omar.token }));
   expectError(await api('POST', `${path}/interest`, { token: manager.token }), 403);
+  // interested includes the signed-in student, so the front end can tell if they already marked interest
+  const interested = await api('GET', `${path}/interested`, { token: sara.token });
+  assert.deepEqual(Object.keys(interested.body), ['success', 'data']);
+  assert.deepEqual(expectOk(interested).map((s) => s.name).sort(), ['Omar Khalid', 'Sara Ahmed']);
+  assert.ok(expectOk(interested).every((s) => s.id && s.profile !== undefined && s.email === undefined));
+  assert.equal(expectOk(await api('GET', `${path}/interested`, { token: manager.token })).length, 2);
+  expectError(await api('GET', `/activities/${MISSING}/interested`, { token: sara.token }), 404);
+  expectInvalid(await api('GET', '/activities/abc/interested', { token: sara.token }), ['id']);
+  expectError(await api('GET', `${path}/interested`), 401);
   assert.deepEqual(expectOk(await api('GET', `${path}/companions`, { token: sara.token })).map((s) => s.name), ['Omar Khalid']);
 
   // companion invitations

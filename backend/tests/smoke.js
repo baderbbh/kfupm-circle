@@ -121,6 +121,7 @@ if (activities[0]) {
   await step('activity details', 200, 'GET', path, { token: a.token });
   await step('mark interest A', 200, 'POST', `${path}/interest`, { token: a.token });
   await step('mark interest B', 200, 'POST', `${path}/interest`, { token: b.token });
+  await step('interested students', 200, 'GET', `${path}/interested`, { token: a.token });
   await step('companions', 200, 'GET', `${path}/companions`, { token: a.token });
   await step('invite companion', 201, 'POST', `${path}/companions/${b.id}/invite`, { token: a.token });
 }
