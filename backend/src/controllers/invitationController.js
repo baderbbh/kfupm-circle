@@ -1,8 +1,7 @@
 import ApiError from '../utils/ApiError.js';
 import { sendSuccess, sendCreated } from '../utils/apiResponse.js';
-import { toItem } from '../utils/serializers.js';
 import { canManageClub } from '../middleware/clubAccess.js';
-import { populateUsers, userRef } from './helpers.js';
+import { populateUsers, toInvitation } from './helpers.js';
 import {
   getInvitations,
   createInvitation,
@@ -12,19 +11,10 @@ import {
 import { getClubById } from '../services/clubService.js';
 import { getActivityById } from '../services/activityService.js';
 
-function toInvitation(invitation) {
-  const { senderId, receiverId, ...rest } = toItem(invitation);
-  return {
-    ...rest,
-    sender: userRef(invitation.senderId),
-    receiverId: (invitation.receiverId?._id ?? invitation.receiverId).toString(),
-  };
-}
-
 // GET /api/invitations (received)
 export async function listInvitations(req, res) {
   const invitations = await populateUsers(await getInvitations(req.user._id), ['senderId']);
-  sendSuccess(res, { data: invitations.map(toInvitation), meta: { total: invitations.length } });
+  sendSuccess(res, { data: invitations.map(toInvitation) });
 }
 
 // POST /api/invitations

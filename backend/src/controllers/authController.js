@@ -5,6 +5,7 @@ import {
   hashPassword,
   verifyPassword,
   generateVerificationCode,
+  generateResetToken,
   hashCode,
   codesMatch,
 } from '../utils/password.js';
@@ -12,7 +13,12 @@ import { signToken, revokeToken } from '../utils/token.js';
 import { toAccount, toProfile } from '../utils/serializers.js';
 import { createUser, findUserByEmail, verifyUser } from '../services/userService.js';
 import { getProfile } from '../services/profileService.js';
-import { findUserWithSecrets, setVerificationCode } from '../services/authService.js';
+import {
+  findUserWithSecrets,
+  setVerificationCode,
+  setPasswordResetCode,
+  setPasswordHash,
+} from '../services/authService.js';
 
 // Creates a new verification code for the user and "sends" it.
 // There is no email service yet, so the code is printed in the server
@@ -51,22 +57,22 @@ export async function signup(req, res) {
   });
 }
 
-// POST /api/auth/verify-email
+// POST /api/auth/verify
 export async function verifyEmail(req, res) {
   const { email, code } = req.validated.body;
   const user = await findUserWithSecrets(email);
 
   if (!user) {
-    throw new ApiError(400, 'The email or code is not correct', 'INVALID_CODE');
+    throw new ApiError(400, 'The email or code is not correct');
   }
   if (user.isVerified) {
     throw ApiError.conflict('This email is already verified');
   }
   if (!user.verificationExpiresAt || user.verificationExpiresAt.getTime() < Date.now()) {
-    throw new ApiError(400, 'This code has expired. Request a new code', 'CODE_EXPIRED');
+    throw new ApiError(400, 'This code has expired. Request a new code');
   }
   if (!codesMatch(code, user.verificationCodeHash)) {
-    throw new ApiError(400, 'The email or code is not correct', 'INVALID_CODE');
+    throw new ApiError(400, 'The email or code is not correct');
   }
 
   const verifiedUser = await verifyUser(user._id);
@@ -101,13 +107,13 @@ export async function login(req, res) {
   const user = await findUserWithSecrets(email);
 
   if (!user || !(await verifyPassword(password, user.passwordHash))) {
-    throw new ApiError(401, 'The email or password is not correct', 'INVALID_CREDENTIALS');
+    throw new ApiError(401, 'The email or password is not correct');
   }
   if (user.accountStatus === 'suspended') {
-    throw new ApiError(403, 'This account is suspended', 'ACCOUNT_SUSPENDED');
+    throw new ApiError(403, 'This account is suspended');
   }
   if (!user.isVerified) {
-    throw new ApiError(403, 'Verify your email before signing in', 'EMAIL_NOT_VERIFIED');
+    throw new ApiError(403, 'Verify your email before signing in');
   }
 
   const profile = await getProfile(user._id);
@@ -128,4 +134,58 @@ export async function logout(req, res) {
 export async function me(req, res) {
   const profile = await getProfile(req.user._id);
   sendSuccess(res, { data: { user: toAccount(req.user), profile: toProfile(profile) } });
+}
+
+// POST /api/auth/forgot-password
+// Creates a password reset link that stays valid for PASSWORD_RESET_MINUTES.
+// There is no email service yet, so the link token is printed in the server
+// console, and outside production it is also returned in the response.
+// Replies the same way whether or not the email exists.
+export async function forgotPassword(req, res) {
+  const { email } = req.validated.body;
+  const user = await findUserByEmail(email);
+
+  let reset = null;
+  if (user && user.accountStatus === 'active') {
+    const token = generateResetToken();
+    const expiresAt = new Date(Date.now() + env.passwordResetMinutes * 60 * 1000);
+    await setPasswordResetCode(user._id, hashCode(token), expiresAt);
+
+    if (!env.isProduction && !env.isTest) {
+      console.log(`Password reset token for ${user.email}: ${token}`);
+    }
+    if (!env.isProduction) {
+      reset = { expiresAt, devToken: token };
+    }
+  }
+
+  sendSuccess(res, {
+    message: 'If an account exists for this email, a password reset link has been sent',
+    data: reset,
+  });
+}
+
+// POST /api/auth/reset-password
+export async function resetPassword(req, res) {
+  const { email, token, password } = req.validated.body;
+  const user = await findUserWithSecrets(email);
+
+  if (!user || !codesMatch(token, user.passwordResetCodeHash)) {
+    throw ApiError.badRequest('This reset link is not valid');
+  }
+  if (!user.passwordResetExpiresAt || user.passwordResetExpiresAt.getTime() < Date.now()) {
+    throw ApiError.badRequest('This reset link has expired. Request a new one');
+  }
+  if (user.accountStatus === 'suspended') {
+    throw ApiError.forbidden('This account is suspended');
+  }
+
+  await setPasswordHash(user._id, await hashPassword(password));
+
+  // Opening the reset link proves the student owns the email.
+  if (!user.isVerified) {
+    await verifyUser(user._id);
+  }
+
+  sendSuccess(res, { message: 'Password updated. You can now sign in with your new password' });
 }

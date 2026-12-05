@@ -1,4 +1,4 @@
-import { toPublicUser } from '../utils/serializers.js';
+import { toPublicUser, toItem } from '../utils/serializers.js';
 
 // Fills in user references (e.g. userId, senderId) with the user's name and
 // role, so the front end can show who a membership or message belongs to.
@@ -20,4 +20,14 @@ export function userRef(value) {
 
 export function sameId(a, b) {
   return a?.toString() === b?.toString();
+}
+
+// An invitation with the sender's name (populate senderId first)
+export function toInvitation(invitation) {
+  const { senderId, receiverId, ...rest } = toItem(invitation);
+  return {
+    ...rest,
+    sender: userRef(invitation.senderId),
+    receiverId: (invitation.receiverId?._id ?? invitation.receiverId).toString(),
+  };
 }

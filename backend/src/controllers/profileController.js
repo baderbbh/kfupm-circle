@@ -19,22 +19,23 @@ export async function getMyProfile(req, res) {
   sendSuccess(res, { data: toProfile(profile) });
 }
 
-// POST /api/profile
-export async function createMyProfile(req, res) {
-  if (await getProfile(req.user._id)) {
-    throw ApiError.conflict('Your profile already exists. Use PATCH /api/profile to edit it');
-  }
-  const profile = await createProfile(req.user._id, req.validated.body);
-  sendCreated(res, { message: 'Profile created', data: toProfile(profile) });
-}
+// PUT /api/profile
+// Creates the profile the first time (201, major required), then updates it
+// (200, only the fields that are sent change).
+export async function saveMyProfile(req, res) {
+  const data = req.validated.body;
+  const existing = await getProfile(req.user._id);
 
-// PATCH /api/profile
-export async function updateMyProfile(req, res) {
-  if (!(await getProfile(req.user._id))) {
-    throw ApiError.notFound('You have not set up your profile yet');
+  if (!existing) {
+    if (!data.major) {
+      throw ApiError.validation({ major: 'major is required' });
+    }
+    const profile = await createProfile(req.user._id, data);
+    return sendCreated(res, { message: 'Profile created successfully', data: toProfile(profile) });
   }
-  const profile = await updateProfile(req.user._id, req.validated.body);
-  sendSuccess(res, { message: 'Profile saved', data: toProfile(profile) });
+
+  const profile = await updateProfile(req.user._id, data);
+  return sendSuccess(res, { message: 'Profile updated successfully', data: toProfile(profile) });
 }
 
 // GET /api/students?major=&course=&interest=&search=
@@ -50,13 +51,13 @@ export async function listStudents(req, res) {
     students = students.filter((student) => student.user.name.toLowerCase().includes(term));
   }
 
-  sendSuccess(res, { data: students.map(toStudent), meta: { total: students.length } });
+  sendSuccess(res, { data: students.map(toStudent) });
 }
 
 // GET /api/students/recommendations
 export async function listRecommendations(req, res) {
   const students = await getRecommendations(req.user._id);
-  sendSuccess(res, { data: students.map(toStudent), meta: { total: students.length } });
+  sendSuccess(res, { data: students.map(toStudent) });
 }
 
 // GET /api/students/:id

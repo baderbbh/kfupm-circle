@@ -31,7 +31,6 @@ export async function getMessages(req, res) {
   const messages = await getConversation(req.user._id, studentId);
   sendSuccess(res, {
     data: messages.map((m) => toMessage(m, req.user._id)),
-    meta: { total: messages.length },
   });
 }
 

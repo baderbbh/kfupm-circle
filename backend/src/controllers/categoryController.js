@@ -11,16 +11,16 @@ import {
 // GET /api/categories?type=
 export async function listCategories(req, res) {
   const categories = await getCategories(req.validated.query.type);
-  sendSuccess(res, { data: categories.map(toItem), meta: { total: categories.length } });
+  sendSuccess(res, { data: categories.map(toItem) });
 }
 
-// POST /api/categories
+// POST /api/admin/categories
 export async function addCategory(req, res) {
   const category = await createCategory(req.validated.body);
   sendCreated(res, { message: 'Category added', data: toItem(category) });
 }
 
-// PATCH /api/categories/:id
+// PUT /api/admin/categories/:id
 export async function renameCategory(req, res) {
   const category = await updateCategory(req.validated.params.id, req.validated.body);
   if (!category) {
@@ -29,7 +29,7 @@ export async function renameCategory(req, res) {
   sendSuccess(res, { message: 'Category updated', data: toItem(category) });
 }
 
-// DELETE /api/categories/:id
+// DELETE /api/admin/categories/:id
 export async function removeCategory(req, res) {
   const category = await deleteCategory(req.validated.params.id);
   if (!category) {

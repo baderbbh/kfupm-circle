@@ -29,7 +29,6 @@ export async function listConnections(req, res) {
   const connections = await populateUsers(await getConnections(req.user._id), ['senderId', 'receiverId']);
   sendSuccess(res, {
     data: connections.map((c) => toConnection(c, req.user._id)),
-    meta: { total: connections.length },
   });
 }
 
@@ -38,13 +37,12 @@ export async function listConnectionRequests(req, res) {
   const requests = await populateUsers(await getConnectionRequests(req.user._id), ['senderId', 'receiverId']);
   sendSuccess(res, {
     data: requests.map((c) => toConnection(c, req.user._id)),
-    meta: { total: requests.length },
   });
 }
 
-// POST /api/connections
+// POST /api/connections/:studentId
 export async function requestConnection(req, res) {
-  const connection = await sendConnectionRequest(req.user._id, req.validated.body.receiverId);
+  const connection = await sendConnectionRequest(req.user._id, req.validated.params.studentId);
   await populateUsers([connection], ['senderId', 'receiverId']);
   sendCreated(res, { message: 'Connection request sent', data: toConnection(connection, req.user._id) });
 }

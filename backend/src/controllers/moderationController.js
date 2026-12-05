@@ -3,9 +3,16 @@ import { sendSuccess, sendCreated } from '../utils/apiResponse.js';
 import { toItem, toAdminUser } from '../utils/serializers.js';
 import { populateUsers, userRef, sameId } from './helpers.js';
 import { createReport, getReports, resolveReport, dismissReport } from '../services/reportService.js';
-import { updateUserStatus, deleteUser } from '../services/userService.js';
+import { deleteUser } from '../services/userService.js';
 import { getClubById, approveClub, rejectClub } from '../services/clubService.js';
-import { getUsers, getPendingClubs } from '../services/adminService.js';
+import {
+  getStudents,
+  getStudentAccount,
+  updateStudentAccount,
+  getPendingClubs,
+  getAllActivities,
+  removeActivity,
+} from '../services/adminService.js';
 
 function toReport(report) {
   const { reporterId, resolvedBy, ...rest } = toItem(report);
@@ -33,7 +40,7 @@ export async function submitReport(req, res) {
 // GET /api/admin/reports
 export async function listReports(req, res) {
   const reports = await populateUsers(await getReports(), ['reporterId', 'resolvedBy']);
-  sendSuccess(res, { data: reports.map(toReport), meta: { total: reports.length } });
+  sendSuccess(res, { data: reports.map(toReport) });
 }
 
 // PATCH /api/admin/reports/:id/resolve and /dismiss
@@ -53,54 +60,45 @@ export function decideReport(decision) {
   };
 }
 
-// GET /api/admin/users?role=&status=
-export async function listUsers(req, res) {
-  const users = await getUsers(req.validated.query);
-  sendSuccess(res, { data: users.map(toAdminUser), meta: { total: users.length } });
+// GET /api/admin/students?status=
+export async function listStudents(req, res) {
+  const students = await getStudents(req.validated.query.status);
+  sendSuccess(res, { data: students.map(toAdminUser) });
 }
 
-// PATCH /api/admin/users/:id/status
-export async function changeUserStatus(req, res) {
+// PUT /api/admin/students/:id
+// Corrects a student's name or suspends / reactivates the account.
+export async function updateStudent(req, res) {
+  const student = await updateStudentAccount(req.validated.params.id, req.validated.body);
+  if (!student) {
+    throw ApiError.notFound('Student not found');
+  }
+  sendSuccess(res, { message: 'Student updated successfully', data: toAdminUser(student) });
+}
+
+// DELETE /api/admin/students/:id
+export async function removeStudent(req, res) {
   const { id } = req.validated.params;
-  if (sameId(id, req.user._id)) {
-    throw ApiError.badRequest('Cannot change the status of your own account');
+  if (!(await getStudentAccount(id))) {
+    throw ApiError.notFound('Student not found');
   }
-  const user = await updateUserStatus(id, req.validated.body.status);
-  if (!user) {
-    throw ApiError.notFound('User not found');
-  }
-  sendSuccess(res, {
-    message: user.accountStatus === 'suspended' ? 'Account suspended' : 'Account reactivated',
-    data: toAdminUser(user),
-  });
+  const student = await deleteUser(id);
+  sendSuccess(res, { message: 'Student deleted successfully', data: toAdminUser(student) });
 }
 
-// DELETE /api/admin/users/:id
-export async function removeUser(req, res) {
-  const { id } = req.validated.params;
-  if (sameId(id, req.user._id)) {
-    throw ApiError.badRequest('Cannot delete your own account');
-  }
-  const user = await deleteUser(id);
-  if (!user) {
-    throw ApiError.notFound('User not found');
-  }
-  sendSuccess(res, { message: 'Account deleted', data: toAdminUser(user) });
-}
-
-// GET /api/admin/clubs/pending
-export async function listPendingClubs(req, res) {
+// GET /api/admin/club-proposals
+export async function listClubProposals(req, res) {
   const clubs = await getPendingClubs();
-  sendSuccess(res, { data: clubs.map(toItem), meta: { total: clubs.length } });
+  sendSuccess(res, { data: clubs.map(toItem) });
 }
 
-// PATCH /api/admin/clubs/:id/approve and /reject
+// PATCH /api/admin/club-proposals/:id/approve and /reject
 export function decideClub(decision) {
   const action = decision === 'approve' ? approveClub : rejectClub;
   return async (req, res) => {
     const { id } = req.validated.params;
     if (!(await getClubById(id))) {
-      throw ApiError.notFound('Club not found');
+      throw ApiError.notFound('Club proposal not found');
     }
     const club = await action(id);
     if (!club) {
@@ -111,4 +109,20 @@ export function decideClub(decision) {
       data: toItem(club),
     });
   };
+}
+
+// GET /api/admin/activities
+export async function listAllActivities(req, res) {
+  const activities = await getAllActivities();
+  sendSuccess(res, { data: activities.map(toItem) });
+}
+
+// DELETE /api/admin/activities/:id
+// Removes the activity from student views (status "removed").
+export async function removeOneActivity(req, res) {
+  const activity = await removeActivity(req.validated.params.id);
+  if (!activity) {
+    throw ApiError.notFound('Activity not found');
+  }
+  sendSuccess(res, { message: 'Activity removed successfully', data: toItem(activity) });
 }

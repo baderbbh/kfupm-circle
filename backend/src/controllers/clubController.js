@@ -52,7 +52,7 @@ export async function listClubs(req, res) {
       club.interests.some((interest) => interest.toLowerCase().includes(term)));
   }
 
-  sendSuccess(res, { data: clubs.map(toItem), meta: { total: clubs.length } });
+  sendSuccess(res, { data: clubs.map(toItem) });
 }
 
 // GET /api/clubs/:id
@@ -64,7 +64,7 @@ export async function getClub(req, res) {
   sendSuccess(res, { data: toItem(club) });
 }
 
-// POST /api/clubs
+// POST /api/clubs/proposals
 export async function proposeClub(req, res) {
   const club = await createClubProposal(req.user._id, req.validated.body);
   sendCreated(res, {
@@ -73,7 +73,7 @@ export async function proposeClub(req, res) {
   });
 }
 
-// PATCH /api/clubs/:id (club manager or admin)
+// PUT /api/clubs/:id (club manager or admin)
 export async function editClub(req, res) {
   const club = await updateClub(req.club._id, req.validated.body);
   sendSuccess(res, { message: 'Club updated', data: toItem(club) });
@@ -92,16 +92,17 @@ export async function listMembers(req, res) {
     throw ApiError.notFound('Club not found');
   }
   const members = await populateUsers(await getClubMembers(club._id), ['userId']);
-  sendSuccess(res, { data: members.map(toMembership), meta: { total: members.length } });
+  sendSuccess(res, { data: members.map(toMembership) });
 }
 
-// GET /api/clubs/:id/requests (club manager or admin)
+// GET /api/clubs/:id/membership-requests (club manager or admin)
 export async function listMembershipRequests(req, res) {
   const requests = await populateUsers(await getMembershipRequests(req.club._id), ['userId']);
-  sendSuccess(res, { data: requests.map(toMembership), meta: { total: requests.length } });
+  sendSuccess(res, { data: requests.map(toMembership) });
 }
 
-// PATCH /api/clubs/:id/requests/:requestId/approve and /reject (club manager or admin)
+// PATCH /api/clubs/:clubId/membership-requests/:requestId/approve and /reject
+// (club manager or admin)
 export function decideMembership(decision) {
   const action = decision === 'approve' ? approveMembership : rejectMembership;
   return async (req, res) => {
@@ -124,7 +125,7 @@ export async function listAnnouncements(req, res) {
     throw ApiError.notFound('Club not found');
   }
   const announcements = await populateUsers(await getAnnouncements(club._id), ['authorId']);
-  sendSuccess(res, { data: announcements.map(toAnnouncement), meta: { total: announcements.length } });
+  sendSuccess(res, { data: announcements.map(toAnnouncement) });
 }
 
 // POST /api/clubs/:id/announcements (club manager or admin)
