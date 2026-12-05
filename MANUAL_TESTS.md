@@ -1,408 +1,178 @@
-# Manual Tests
-
-## Test Setup
-
-Refresh the application before starting to restore the demo accounts.
-
-| Role | Email | Password |
-|------|-------|----------|
-| Student | ahmed@kfupm.edu.sa | Circle123! |
-| Club manager | clubmanager@kfupm.edu.sa | Circle123! |
-| Administrator | admin@kfupm.edu.sa | Circle123! |
-
-Use bader@kfupm.edu.sa for new registration tests.
-
-Email verification and password recovery are simulated. No real email is sent.
-
-## Account Registration
-
-### Instructions
-
-1. Open the registration page.
-2. Enter the details for each test.
-3. Submit the form.
-4. Compare the result with the expected result.
-
-### REG-01: Empty Fields
-
-Leave all four fields empty and submit.
-
-**Expected result:** Required-field errors appear for the full name, university email, password, and password confirmation.
-
-**Result:** Passed.
-
-### REG-02: Invalid Email and Mismatched Passwords - W02A
-
-| Field | Value |
-|-------|-------|
-| Full name | Bader Albarjas |
-| University email | bader@gmail.com |
-| Password | Circle123! |
-| Confirm password | Circle456! |
-
-**Expected result:** A KFUPM email error and “Passwords must match.” appear.
-
-**Result:** Passed.
-
-### REG-03: Email Already Registered
-
-| Field | Value |
-|-------|-------|
-| Full name | Ahmed Al-Dossary |
-| University email | ahmed@kfupm.edu.sa |
-| Password | Circle123! |
-| Confirm password | Circle123! |
-
-**Expected result:** “An account with this email already exists.” appears.
-
-**Result:** Passed.
-
-### REG-04: Short Password
-
-| Field | Value |
-|-------|-------|
-| Full name | Bader Albarjas |
-| University email | bader@kfupm.edu.sa |
-| Password | abc123 |
-| Confirm password | abc123 |
-
-**Expected result:** A password-strength error appears because the password is too short.
-
-**Result:** Passed.
-
-### REG-05: Password Without a Number
-
-| Field | Value |
-|-------|-------|
-| Full name | Bader Albarjas |
-| University email | bader@kfupm.edu.sa |
-| Password | abcdefgh |
-| Confirm password | abcdefgh |
-
-**Expected result:** A password-strength error appears because the password does not contain a number.
-
-**Result:** Passed.
-
-### REG-06: Password Without a Letter
-
-| Field | Value |
-|-------|-------|
-| Full name | Bader Albarjas |
-| University email | bader@kfupm.edu.sa |
-| Password | 12345678 |
-| Confirm password | 12345678 |
-
-**Expected result:** A password-strength error appears because the password does not contain a letter.
-
-**Result:** Passed.
-
-### REG-07: Valid Details After Errors
-
-After a test that displays errors, replace the entries with these valid details and submit again.
-
-| Field | Value |
-|-------|-------|
-| Full name | Bader Albarjas |
-| University email | bader@kfupm.edu.sa |
-| Password | Circle123! |
-| Confirm password | Circle123! |
-
-**Expected result:** The email verification page opens and shows bader@kfupm.edu.sa. The registration errors are no longer displayed.
-
-**Result:** Passed.
-
-### REG-08: Other Existing Demo Accounts
-
-Repeat REG-03 using each email:
-
-- clubmanager@kfupm.edu.sa
-- admin@kfupm.edu.sa
-
-**Expected result:** “An account with this email already exists.” appears for both accounts.
-
-**Result:** Passed.
-
-### REG-09: Back to Login
-
-Select Back to login.
-
-**Expected result:** The login page opens.
-
-**Result:** Passed.
-
-## Email Verification
-
-Refresh, then register with bader@kfupm.edu.sa and matching valid passwords. Run VER-01 to VER-08 in order.
-
-| ID | Action or input | Expected result | Result |
-|----|-----------------|-----------------|--------|
-| VER-01 | Submit valid signup details | Verification opens and shows bader@kfupm.edu.sa. | Passed |
-| VER-02 | Leave the code empty and select Verify email | A six-digit code error appears. | Passed |
-| VER-03 | Enter 123 and select Verify email | A six-digit code error appears. | Passed |
-| VER-04 | Enter 123456 and select Verify email | An incorrect-code error appears. The entered code stays in the field. | Passed |
-| VER-05 | Enter 111111 and select Verify email | An expired-code error appears. The entered code stays in the field. | Passed |
-| VER-06 | Select Resend code once | A confirmation appears, the previous error clears, and the demo code changes from 246810 to 654321. | Passed |
-| VER-07 | Enter 246810 after resending | An incorrect-code error appears. | Passed |
-| VER-08 | Enter 654321 and select Verify email | Profile setup opens with the registration name filled in. | Passed |
-| VER-09 | Start a fresh registration and enter 246810 without resending | Profile setup opens. | Passed |
-
-The initial demo code is 246810. Resending switches between 246810 and 654321. The code 111111 demonstrates the expired-code error.
-
-## Login and Role Navigation
-
-Refresh before starting so all demo passwords are Circle123!. Sign out between accounts.
-
-| ID | Action or input | Expected result | Result |
-|----|-----------------|-----------------|--------|
-| LOG-01 | Submit with both fields empty | Required-field validation prevents submission. | Passed |
-| LOG-02 | Enter ahmed@gmail.com and Circle123! | KFUPM email validation prevents submission. | Passed |
-| LOG-03 | Enter ahmed@kfupm.edu.sa and Wrong123! | “Incorrect email or password. Please try again.” appears. | Passed |
-| LOG-04 | Enter unknown@kfupm.edu.sa and Circle123! | The incorrect-email-or-password error appears. | Passed |
-| LOG-05 | Enter ahmed@kfupm.edu.sa and Circle123! | The student homepage opens and shows Ahmed's name. | Passed |
-| LOG-06 | Enter clubmanager@kfupm.edu.sa and Circle123! | Manage Club Information opens. | Passed |
-| LOG-07 | Enter admin@kfupm.edu.sa and Circle123! | Student Accounts opens. | Passed |
-| LOG-08 | Select the sidebar sign-out icon on each homepage | The login page opens. | Passed |
-| LOG-09 | Select Create an account | Registration opens. | Passed |
-| LOG-10 | Select Forgot password? | Password recovery opens. | Passed |
-| LOG-11 | After an incorrect password, enter the correct password | The appropriate homepage opens. | Passed |
-
-## Password Recovery
-
-### Recovery Form and Password Validation
-
-| ID | Action or input | Expected result | Result |
-|----|-----------------|-----------------|--------|
-| REC-01 | Submit an empty recovery email | Email validation prevents continuing. | Passed |
-| REC-02 | Submit ahmed@gmail.com | A KFUPM email error appears. | Passed |
-| REC-03 | Submit ahmed@kfupm.edu.sa | Check your inbox appears with the Open demo reset link button. | Passed |
-| REC-04 | Select Open demo reset link | The new-password form opens. | Passed |
-| REC-05 | Submit both password fields empty | Required-password errors appear. | Passed |
-| REC-06 | Enter abc123 in both fields | A password-strength error appears. | Passed |
-| REC-07 | Enter abcdefgh in both fields | A password-strength error appears because a number is missing. | Passed |
-| REC-08 | Enter 12345678 in both fields | A password-strength error appears because a letter is missing. | Passed |
-| REC-09 | Enter NewCircle456! and Different456! | A password-matching error appears. | Passed |
-| REC-10 | Correct both fields to NewCircle456! and submit | Password updated appears. | Passed |
-| REC-11 | Select Back to login | The login page opens. | Passed |
-| REC-12 | Request a reset for unknown@kfupm.edu.sa, open the demo link, and submit valid matching passwords | The initial request shows the generic inbox message. Completing the reset shows that the demo account was not found. | Passed |
-
-### Password Change and Account Separation
-
-Refresh before this sequence. Do not refresh between steps.
-
-1. Reset ahmed@kfupm.edu.sa to NewCircle456!.
-2. Return to login.
-3. Try ahmed@kfupm.edu.sa with Circle123!.
-4. Try ahmed@kfupm.edu.sa with NewCircle456!.
-5. Sign out.
-6. Sign in as clubmanager@kfupm.edu.sa using Circle123!.
-
-**Expected results:**
-
-- The old student password fails.
-- The new student password opens the student homepage.
-- The club manager's password is unchanged and opens the club manager page.
-
-**Result:** Passed.
-
-### Additional Recovery Checks
-
-| ID | Action or input | Expected result | Result |
-|----|-----------------|-----------------|--------|
-| REC-13 | Repeat the reset flow for clubmanager@kfupm.edu.sa | The new password opens the club manager page. Other accounts keep their passwords. | Passed |
-| REC-14 | Repeat the reset flow for admin@kfupm.edu.sa | The new password opens the administrator page. Other accounts keep their passwords. | Passed |
-| REC-15 | Refresh after changing a demo password | The changed password is cleared and Circle123! works again. | Passed |
-
-## Profile Setup
-
-Reach this page through registration and successful email verification.
-
-Use these valid details:
-
-| Field | Value |
-|-------|-------|
-| Full name | Bader Albarjas |
-| Major | Software Engineering |
-| Short biography | Software engineering student interested in web development and campus activities. |
-| Current courses | SWE 363 |
-| Interests | Web development |
-| Hobbies | Football, hiking |
-| Preferred activities | Workshops, study sessions |
-
-| ID | Action or input | Expected result | Result |
-|----|-----------------|-----------------|--------|
-| PRO-01 | Open profile setup after verification | The registration name is already filled in. | Passed |
-| PRO-02 | Clear the full name and submit | Required-field validation prevents submission. | Passed |
-| PRO-03 | Leave the major unselected and submit | Required-field validation prevents submission. | Passed |
-| PRO-04 | Enter a name, major, and interest but no courses | Submission is blocked with a required-profile-details error. | Passed |
-| PRO-05 | Enter a name, major, and course but no interests | Submission is blocked with a required-profile-details error. | Passed |
-| PRO-06 | Select a suggested course or interest | It appears as a selected tag. | Passed |
-| PRO-07 | Type a custom course or interest and select Add or press Enter | The value appears as a selected tag. | Passed |
-| PRO-08 | Add the same tag again, including a different letter case | A duplicate tag is not added. | Passed |
-| PRO-09 | Select × on a tag | That tag is removed. | Passed |
-| PRO-10 | Enter biography text | The character count updates. Input is limited to 500 characters. | Passed |
-| PRO-11 | Complete only the required fields | Save and continue opens the student homepage. | Passed |
-| PRO-12 | Submit all the valid details above | The homepage opens and the sidebar shows the entered name and major. | Passed |
-
-## Student Homepage
-
-| ID | Action or input | Expected result | Result |
-|----|-----------------|-----------------|--------|
-| HOME-01 | Sign in using ahmed@kfupm.edu.sa | The student homepage opens with Ahmed's name and Software Engineering. | Passed |
-| HOME-02 | Open the homepage | The date and greeting match the device's local date and time when the page renders. | Passed |
-| HOME-03 | Inspect the recommendations | Three sample student cards appear with names, majors, reasons, tags, and View profile buttons. | Passed |
-| HOME-04 | Inspect Coming up on campus | The sample Game Development Workshop appears. | Passed |
-| HOME-05 | Select Discover students, each shortcut, View all, View profile, All activities, and View activity | Each button opens its matching student page. | Not run |
-| HOME-06 | Select the sign-out icon | Login opens. | Passed |
-
-Recommendations and the workshop currently use sample data.
-
-## Student Pages
-
-Sign in with ahmed@kfupm.edu.sa and Circle123!. Refresh before starting so the sample data is restored. Run the tables in order without refreshing.
-
-### Discover and Student Profiles
-
-| ID | Action or input | Expected result | Result |
-|----|-----------------|-----------------|--------|
-| STU-01 | Open Discover | SWE 363 and Game development are selected, and Khalid, Reem, and Fahad appear with their shared attributes. | Not run |
-| STU-02 | Select Computer Science and Coding Club, then Apply filters | “No students match these filters” appears and the selections stay in place. | Not run |
-| STU-03 | Select Clear all filters | All six sample students appear. | Not run |
-| STU-04 | Search for lina and Apply filters | Only Lina appears. | Not run |
-| STU-05 | Clear filters and open Khalid's profile | The profile shows Verified Student, 2 shared attributes, and SWE 363 and Game development under Shared with you. | Not run |
-| STU-06 | Select Connect | The button changes to Request pending and the Connection request sent message appears. | Not run |
-| STU-07 | Select Report and submit without details | An error asks for details. | Not run |
-| STU-08 | Enter details and submit the report | The Report submitted confirmation appears. | Not run |
-
-### Connections and Messages
-
-| ID | Action or input | Expected result | Result |
-|----|-----------------|-----------------|--------|
-| STU-09 | Inspect the sidebar | Connections shows 1 and Invitations shows 1. | Not run |
-| STU-10 | Open Connections and accept Lina | Lina moves to Connected, the incoming list shows “You’re all caught up”, and the Connections count disappears. | Not run |
-| STU-11 | Open Outgoing and select Simulate Khalid accepting | Khalid moves to Connected with “Connected today”. | Not run |
-| STU-12 | Select Message for Khalid | Messages opens Khalid's chat with “Hi Ahmed, thanks for connecting.” | Not run |
-| STU-13 | Select Send with an empty message | “Write a message before sending.” appears. | Not run |
-| STU-14 | Type a message and press Enter | The message appears as sent and the counter returns to 0 / 2,000. | Not run |
-| STU-15 | Open Rana's chat from Connections | “No messages yet. Say hello to Rana.” appears. | Not run |
-
-### Clubs and Community Proposals
-
-| ID | Action or input | Expected result | Result |
-|----|-----------------|-----------------|--------|
-| STU-16 | Open Clubs & Communities and search for ctf | Only the Cybersecurity Club appears. | Not run |
-| STU-17 | Open the Game Development Club and select Request membership | The button changes to Request pending and Membership shows Manager review pending. | Not run |
-| STU-18 | Return to the directory | The club card shows Request pending. | Not run |
-| STU-19 | Open Submit community proposal and submit the empty form | A required-field error appears. | Not run |
-| STU-20 | Enter Game Development Club with a gmail.com contact email and submit | A KFUPM contact email error appears. | Not run |
-| STU-21 | Change the email to a clubs.kfupm.edu.sa address and submit | “A community with this name already exists.” appears. | Not run |
-| STU-22 | Change the name to AI & Robotics Community and submit | The Pending Approval card appears and the button shows Awaiting review. | Not run |
-
-### Activities and Invitations
-
-| ID | Action or input | Expected result | Result |
-|----|-----------------|-----------------|--------|
-| STU-23 | Open Activities | Four activities appear, and the Outdoor Photography Walk is Cancelled with an Unavailable button. | Not run |
-| STU-24 | Open the Game Development Workshop | Find a companion is disabled. | Not run |
-| STU-25 | Select Mark interest, then Find a companion | Khalid appears with a Strong Match badge. | Not run |
-| STU-26 | Select Invite companion | The Companion invitation pending message appears. | Not run |
-| STU-27 | Open Invitations and accept the Cybersecurity Club invitation | It moves to History, and the club card shows Member. | Not run |
-| STU-28 | Submit Arrange a study session with empty fields | A required-field error appears. | Not run |
-| STU-29 | Choose Yousef, enter a title and location, and choose a past date | “Choose a future date and time.” appears. | Not run |
-| STU-30 | Choose a future date and send | The invitation appears under Outgoing as Pending. | Not run |
-| STU-31 | Send the same title to Yousef again | “A duplicate pending invitation cannot be created.” appears. | Not run |
-| STU-32 | Select Simulate response | The invitation shows Accepted. | Not run |
-
-### My Profile
-
-| ID | Action or input | Expected result | Result |
-|----|-----------------|-----------------|--------|
-| STU-33 | Open My Profile | Ahmed's details, courses, and interests are filled in. | Not run |
-| STU-34 | Clear the full name and save | A required-profile-details error appears. | Not run |
-| STU-35 | Change the name and major, add ICS 343, and save | Profile saved appears and the sidebar shows the new name and major. | Not run |
-| STU-36 | Edit any field after saving | The Profile saved message disappears. | Not run |
-| STU-37 | Open Discover and clear the filters | Fahad now shows ICS 343 as a shared attribute. | Not run |
-
-Student page changes are temporary. Signing out or refreshing restores the sample data.
-
-## Club Manager Homepage
-
-Sign in with clubmanager@kfupm.edu.sa and Circle123!.
-
-| ID | Action or input | Expected result | Result |
-|----|-----------------|-----------------|--------|
-| CLUB-01 | Sign in | Manage Club Information opens with the Game Development Club details. | Passed |
-| CLUB-02 | Clear the club name, contact email, or description and save | Required-field validation blocks submission. | Passed |
-| CLUB-03 | Enter an invalid contact email and save | Email-format validation blocks submission. | Passed |
-| CLUB-04 | Enter only spaces for the club name or description and save | An error asks for the club name and description. | Passed |
-| CLUB-05 | Remove every interest and save | An error asks for at least one interest. | Passed |
-| CLUB-06 | Type a new interest and select Add or press Enter | A new interest tag appears. | Passed |
-| CLUB-07 | Add the same interest again using different letter case | A duplicate is not added. | Passed |
-| CLUB-08 | Remove an interest using × | The selected tag disappears. | Passed |
-| CLUB-09 | Change the club name to Game Development Society and save valid details | The heading updates and a success message appears. | Passed |
-| CLUB-10 | Change a field after saving | The previous success message disappears. | Passed |
-| CLUB-11 | Try the unfinished navigation, shortcuts, and Return to student view | The disabled buttons do not navigate. | Passed |
-| CLUB-12 | Select the sign-out icon | Login opens. | Passed |
-
-Club changes are temporary. They are not stored in a database or shared with other pages. Leaving and reopening this page restores its initial details.
-
-## Administrator Homepage
-
-Sign in with admin@kfupm.edu.sa and Circle123!.
-
-| ID | Action or input | Expected result | Result |
-|----|-----------------|-----------------|--------|
-| ADM-01 | Sign in | Student Accounts opens with four sample accounts. | Passed |
-| ADM-02 | Search for Ahmed | Only Ahmed's row appears. | Passed |
-| ADM-03 | Search for lina@kfupm.edu.sa | Only Lina's row appears. | Passed |
-| ADM-04 | Search for AHMED | Ahmed's row still appears; search ignores letter case. | Passed |
-| ADM-05 | Search for a name that is not listed | “No accounts match your search.” appears. | Passed |
-| ADM-06 | Clear the search and select Active | Ahmed, Omar, and Lina appear. | Passed |
-| ADM-07 | Select Administrator | Only Noor's row appears. | Passed |
-| ADM-08 | Select Administrator and search for Ahmed | No matching accounts appear. | Passed |
-| ADM-09 | Clear the search and select All statuses | All four rows appear again. | Passed |
-| ADM-10 | Inspect Omar's verification badge | It shows Unverified. | Passed |
-| ADM-11 | Inspect Noor's row | It shows Administrator · You and Self-deletion blocked, with no delete button. | Passed |
-| ADM-12 | Try the other navigation and edit/delete buttons | They remain disabled and do not change account data. | Passed |
-| ADM-13 | Select the sign-out icon | Login opens. | Passed |
-
-The table uses sample records. It is not connected to registration or the demo login account list.
-
-## Layout and Keyboard Checks
-
-Use normal browser zoom. Check a desktop window and a mobile viewport such as 390 × 844.
-
-| ID | Check | Expected result | Result |
-|----|-------|-----------------|--------|
-| UI-01 | Open login and registration on desktop | The introduction and form appear beside each other. | Passed |
-| UI-02 | Open login and registration on mobile | The panels stack vertically and the fields remain usable. | Passed |
-| UI-03 | Open verification and password recovery on mobile | The cards and controls fit within the screen width. | Passed |
-| UI-04 | Open profile setup and the student homepage on desktop | Reduced spacing keeps the layout compact. The main controls remain reachable. | Passed |
-| UI-05 | Open all three homepages and profile setup on mobile | Content stacks without page-wide horizontal scrolling. | Passed |
-| UI-06 | Open the administrator table on mobile | The table can scroll horizontally inside its container. | Passed |
-| UI-07 | Use Tab and Shift+Tab through forms | Focus moves through enabled controls and has a visible outline. | Passed |
-| UI-08 | Submit invalid registration details | Focus moves to the first invalid field. | Passed |
-| UI-09 | Add several tags or show validation errors | The page expands and content remains reachable by scrolling. | Passed |
-
-## Build Checks
-
-Run these commands inside the frontend folder:
-
-```powershell
-npm run lint
+---
+
+# Phase 5: Full-Stack Integration Testing
+
+## Test Overview
+
+Final integration testing was performed on December 5, 2026, after integrating the updated backend API with the React frontend.
+
+The tests verify that the frontend communicates correctly with the Express backend and MongoDB database.
+
+The previous sections document Phase 4 testing using temporary frontend data. The following sections document Phase 5 testing using the integrated backend.
+
+## Test Environment
+
+| Component | Configuration |
+|-----------|---------------|
+| Operating system | Windows |
+| Frontend | React and Vite |
+| Backend | Node.js and Express |
+| Database | MongoDB Atlas |
+| Frontend URL | http://localhost:5173 |
+| Backend API | http://localhost:5000/api |
+| Git branch | frontend-integration |
+| Base integration commit | cf6b719 |
+| Testing method | Manual browser testing |
+
+The backend and frontend were running locally during testing.
+
+Development verification codes and password reset tokens were used because real email delivery is planned for Phase 6.
+
+## Batch 1: Authentication
+
+| ID | Test | Expected Result | Result |
+|----|------|-----------------|--------|
+| INT-AUTH-01 | Register a new student account | Account is created and the verification page opens. | Passed |
+| INT-AUTH-02 | Enter an incorrect verification code | An error message appears. | Passed |
+| INT-AUTH-03 | Request a new verification code | A new development verification code is available. | Passed |
+| INT-AUTH-04 | Verify the account using the correct code | Profile setup opens. | Passed |
+| INT-AUTH-05 | Complete the student profile | The student dashboard opens. | Passed |
+| INT-AUTH-06 | Refresh the application | The signed-in session is restored. | Passed |
+| INT-AUTH-07 | Sign out | The login page opens. | Passed |
+| INT-AUTH-08 | Sign in with an incorrect password | Login is rejected and an error appears. | Passed |
+| INT-AUTH-09 | Sign in with the correct password | The student dashboard opens. | Passed |
+| INT-AUTH-10 | Request a password reset | The development reset option is available. | Passed |
+| INT-AUTH-11 | Enter mismatched new passwords | A password validation error appears. | Passed |
+| INT-AUTH-12 | Reset the password using valid matching passwords | The password is updated and the login page opens. | Passed |
+| INT-AUTH-13 | Sign in using the old password | Login is rejected. | Passed |
+| INT-AUTH-14 | Sign in using the new password | Login succeeds. | Passed |
+
+**Batch result:** 14/14 passed.
+
+## Batch 2: Student Functionality
+
+| ID | Test | Expected Result | Result |
+|----|------|-----------------|--------|
+| INT-STU-01 | Edit the student profile | Updated information remains saved after refreshing. | Passed |
+| INT-STU-02 | Open student discovery | Students are retrieved from the backend. | Passed |
+| INT-STU-03 | Search and filter students | Matching students are displayed. | Passed |
+| INT-STU-04 | View student recommendations | Recommended students are displayed. | Passed |
+| INT-STU-05 | Open another student's profile | Correct student information appears. | Passed |
+| INT-STU-06 | Send a connection request | The request is submitted successfully. | Passed |
+| INT-STU-07 | Accept a connection request | Both students become connected. | Passed |
+| INT-STU-08 | Reject a connection request | The request is removed from the pending list. | Passed |
+| INT-STU-09 | Send private messages | Messages appear in both connected accounts. | Passed |
+| INT-STU-10 | Browse and search clubs | Relevant clubs are displayed. | Passed |
+| INT-STU-11 | Open club details | Club information and announcements are displayed. | Passed |
+| INT-STU-12 | Request club membership | The membership request is submitted successfully. | Passed |
+| INT-STU-13 | Submit a club proposal | The proposal is submitted for administrator approval. | Passed |
+| INT-STU-14 | Browse campus activities | Available activities are displayed without API errors. | Passed |
+| INT-STU-15 | Mark interest in an activity | The activity is marked as interested. | Passed |
+| INT-STU-16 | Refresh after marking interest | The student's interest status remains saved. | Passed |
+| INT-STU-17 | Find companions for an activity | Other interested students are displayed. | Passed |
+| INT-STU-18 | Send a companion invitation | The invitation is submitted successfully. | Passed |
+| INT-STU-19 | Accept an invitation | The invitation status changes to accepted. | Passed |
+| INT-STU-20 | Decline an invitation | The invitation status changes to declined. | Passed |
+| INT-STU-21 | Send a personal invitation | The receiving student receives the invitation. | Passed |
+| INT-STU-22 | Report a student | The report is submitted successfully. | Passed |
+| INT-STU-23 | Report a club | The report is submitted successfully. | Passed |
+| INT-STU-24 | Report an activity | The report is submitted successfully. | Passed |
+
+**Batch result:** 24/24 passed.
+
+## Batch 3: Club Manager Functionality
+
+| ID | Test | Expected Result | Result |
+|----|------|-----------------|--------|
+| INT-CLUB-01 | Sign in as a club manager | The club manager workspace opens. | Passed |
+| INT-CLUB-02 | Update club information | Changes remain saved after refreshing. | Passed |
+| INT-CLUB-03 | Approve a membership request | The student appears in the members list. | Passed |
+| INT-CLUB-04 | Reject a membership request | The request is removed from the pending list. | Passed |
+| INT-CLUB-05 | Publish an announcement | The announcement is visible to students. | Passed |
+| INT-CLUB-06 | Create an activity | The activity appears in manager and student views. | Passed |
+| INT-CLUB-07 | Edit an activity | Updated information appears in student views. | Passed |
+| INT-CLUB-08 | Cancel an activity | The activity disappears from the active activities list. | Passed |
+| INT-CLUB-09 | Send a club invitation | The receiving student receives the invitation. | Passed |
+
+**Batch result:** 9/9 passed.
+
+## Batch 4: Administrator Functionality
+
+| ID | Test | Expected Result | Result |
+|----|------|-----------------|--------|
+| INT-ADM-01 | Suspend and reactivate a student account | The account status changes correctly and login access is restored after reactivation. | Passed |
+| INT-ADM-02 | Delete a test student account | The account is removed and can no longer sign in. | Passed |
+| INT-ADM-03 | Approve and reject club proposals | Both decisions are saved correctly. | Passed |
+| INT-ADM-04 | Create, rename, and delete a category | All three operations complete successfully. | Passed |
+| INT-ADM-05 | View platform activities | Active and cancelled activities are displayed. | Passed |
+| INT-ADM-06 | Edit an active activity | Updated information is reflected in student views. | Passed |
+| INT-ADM-07 | Remove an activity | The activity disappears from student views. | Passed |
+| INT-ADM-08 | Resolve and dismiss reports | Both decisions and decision notes are saved correctly. | Passed |
+
+**Batch result:** 8/8 passed.
+
+## Integration Test Summary
+
+| Test Category | Total | Passed | Failed | Not Run |
+|---------------|------:|-------:|-------:|--------:|
+| Authentication | 14 | 14 | 0 | 0 |
+| Student functionality | 24 | 24 | 0 | 0 |
+| Club manager functionality | 9 | 9 | 0 | 0 |
+| Administrator functionality | 8 | 8 | 0 | 0 |
+| **Total** | **55** | **55** | **0** | **0** |
+
+**Pass rate:** 100%
+
+## Backend Compatibility Checks
+
+Additional attention was given to functionality affected by the revised backend API:
+
+- Account verification
+- Password recovery and reset
+- Profile creation and updates
+- Connection requests
+- Club proposals
+- Membership request management
+- Activity creation and editing
+- Persistent activity interest
+- Companion matching and invitations
+- Administrator student management
+- Administrator activity management
+- Category management
+- API error handling
+
+The restored interested-students endpoint was verified through activity interest persistence testing.
+
+The new companion invitation endpoint was verified by sending an invitation between interested students.
+
+Password recovery was verified using development reset tokens and by confirming that the old password no longer worked after resetting.
+
+## Frontend Build Checks
+
+Run the following commands from the frontend folder:
+
+```bash
 npm run build
+npm run lint
 ```
 
-| Check | Expected result | Result |
-|-------|-----------------|--------|
-| Lint | No lint errors are reported. | Passed |
-| Production build | The production build completes successfully. | Passed |
+The frontend compatibility updates previously passed the production build and ESLint checks without errors.
 
-## Current Demo Limits
+A final build and lint check will be performed before merging the frontend integration branch into main.
 
-- Email verification and password recovery are simulated.
-- Demo passwords reset when the browser page is refreshed.
-- Remember me is displayed but does not yet keep the user signed in.
-- New registration details are not yet added to the login account list.
-- Student pages use sample data. Connections, messages, memberships, invitations, and reports are not shared with the club manager or administrator pages.
-- Simulate buttons stand in for another student's response.
-- Administrator edit and delete actions remain disabled.
+## Current Phase 5 Limitations
+
+- Real email delivery is not yet configured for email verification and password recovery.
+- Outgoing pending connection requests do not have a dedicated listing endpoint.
+- Sent invitations do not have a dedicated listing endpoint.
+- Some React Hook lint warnings remain.
+
+Real email delivery and production deployment testing are planned for Phase 6.
+
+## Conclusion
+
+All 55 manual integration tests passed during final Phase 5 browser testing.
+
+The tested frontend functionality works with the updated backend API and persistent database.
+
+Production configuration, public deployment, real email delivery, and live application testing will be completed during Phase 6.
