@@ -34,13 +34,11 @@ async function apiRequest(endpoint, options = {}) {
 
   if (!response.ok) {
     const error = new Error(
-      data?.message ||
-        data?.error?.message ||
-        "Something went wrong"
+      data?.message || "Something went wrong"
     );
 
-    error.code = data?.error?.code;
     error.status = response.status;
+    error.errors = data?.errors || {};
 
     throw error;
   }

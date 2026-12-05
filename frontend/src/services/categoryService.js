@@ -9,21 +9,21 @@ async function getCategories(type = "") {
 }
 
 async function createCategory(categoryData) {
-  return apiRequest("/categories", {
+  return apiRequest("/admin/categories", {
     method: "POST",
     body: JSON.stringify(categoryData),
   });
 }
 
-async function updateCategory(categoryId, categoryData) {
-  return apiRequest(`/categories/${categoryId}`, {
-    method: "PATCH",
-    body: JSON.stringify(categoryData),
+async function updateCategory(categoryId, name) {
+  return apiRequest(`/admin/categories/${categoryId}`, {
+    method: "PUT",
+    body: JSON.stringify({ name }),
   });
 }
 
 async function deleteCategory(categoryId) {
-  return apiRequest(`/categories/${categoryId}`, {
+  return apiRequest(`/admin/categories/${categoryId}`, {
     method: "DELETE",
   });
 }

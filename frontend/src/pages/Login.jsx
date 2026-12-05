@@ -1,9 +1,12 @@
+
 import { useState } from "react";
 import "./Login.css";
 
 export default function Login({
   onLogin,
   onCreateAccount,
+  onForgotPassword,
+  notice,
 }) {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -32,6 +35,11 @@ export default function Login({
             "Could not sign in. Please try again."
         );
       }
+    } catch (requestError) {
+      setError(
+        requestError.message ||
+          "Could not sign in. Please try again."
+      );
     } finally {
       setSubmitting(false);
     }
@@ -90,6 +98,12 @@ export default function Login({
             Enter your university account details.
           </p>
 
+          {notice && (
+            <p className="login-description" role="status">
+              {notice}
+            </p>
+          )}
+
           <form onSubmit={handleLogin}>
             <div className="form-field">
               <label htmlFor="email">
@@ -123,6 +137,17 @@ export default function Login({
                 disabled={submitting}
                 required
               />
+            </div>
+
+            <div className="signup-prompt">
+              <button
+                type="button"
+                className="text-button"
+                onClick={onForgotPassword}
+                disabled={submitting}
+              >
+                Forgot password?
+              </button>
             </div>
 
             {error && (
