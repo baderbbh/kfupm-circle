@@ -29,6 +29,23 @@ for (const [name, fns] of Object.entries(services)) {
 }
 
 const { default: app } = await import('../src/app.js');
+const { default: nodemailer } = await import('nodemailer');
+const { useTransport } = await import('../src/utils/mailer.js');
+
+// Emails are built by Nodemailer's JSON transport and kept in an outbox
+// instead of being sent.
+const outbox = [];
+const jsonTransport = nodemailer.createTransport({ jsonTransport: true });
+const recordingTransport = {
+  async sendMail(message) {
+    const info = await jsonTransport.sendMail(message);
+    outbox.push(JSON.parse(info.message));
+    return info;
+  },
+};
+const failingTransport = { async sendMail() { throw new Error('SMTP server is down'); } };
+useTransport(recordingTransport);
+const lastEmailTo = (address) => [...outbox].reverse().find((m) => m.to[0].address === address);
 const { hashPassword } = await import('../src/utils/password.js');
 const { signToken } = await import('../src/utils/token.js');
 const { insert, models, store } = fake;
@@ -575,4 +592,67 @@ test('admin activities', async () => {
   expectError(await api('DELETE', path, { token: admin.token }), 404);
   expectError(await api('GET', `/activities/${activity.id}`, { token: sara.token }), 404);
   assert.ok(!expectOk(await api('GET', '/admin/activities', { token: admin.token })).some((a) => a.id === activity.id));
+});
+
+// ---------------------------------------------------------------- emails (Phase 6)
+
+test('verification and password reset emails', async () => {
+  const before = outbox.length;
+  const signup = expectOk(await api('POST', '/auth/signup', {
+    body: { name: 'Email Tester', email: 'email.tester@kfupm.edu.sa', password: 'Secret123' },
+  }), 201);
+  const verifyEmail = lastEmailTo('email.tester@kfupm.edu.sa');
+  assert.equal(outbox.length, before + 1);
+  assert.match(verifyEmail.subject, /verification code/);
+  assert.ok(verifyEmail.text.includes(signup.verification.devCode), 'the email has the code');
+  assert.ok(verifyEmail.html.includes(signup.verification.devCode));
+  assert.match(verifyEmail.text, /expires in 15 minutes/);
+
+  // resend emails a new code, and the emailed code verifies the account
+  const resent = expectOk(await api('POST', '/auth/resend-code', { body: { email: 'email.tester@kfupm.edu.sa' } }));
+  const code = lastEmailTo('email.tester@kfupm.edu.sa').text.match(/code is (\d{6})/)[1];
+  assert.equal(code, resent.verification.devCode);
+  expectOk(await api('POST', '/auth/verify', { body: { email: 'email.tester@kfupm.edu.sa', code } }));
+
+  // no email for unknown or already verified addresses
+  const count = outbox.length;
+  expectOk(await api('POST', '/auth/resend-code', { body: { email: 'email.tester@kfupm.edu.sa' } }));
+  expectOk(await api('POST', '/auth/forgot-password', { body: { email: 'nobody@kfupm.edu.sa' } }));
+  assert.equal(outbox.length, count);
+
+  // the reset email links to the front end with the email and token, and the link works
+  const forgot = expectOk(await api('POST', '/auth/forgot-password', { body: { email: 'email.tester@kfupm.edu.sa' } }));
+  const resetEmail = lastEmailTo('email.tester@kfupm.edu.sa');
+  assert.match(resetEmail.subject, /Reset your/);
+  const link = new URL(resetEmail.text.match(/(http\S+)/)[1]);
+  assert.equal(link.origin, 'http://localhost:5173');
+  assert.equal(link.searchParams.get('email'), 'email.tester@kfupm.edu.sa');
+  assert.equal(link.searchParams.get('token'), forgot.devToken);
+  assert.ok(resetEmail.html.includes('href="http://localhost:5173/?email=email.tester%40kfupm.edu.sa&amp;token='));
+  expectOk(await api('POST', '/auth/reset-password', {
+    body: { email: link.searchParams.get('email'), token: link.searchParams.get('token'), password: 'Changed123' },
+  }));
+  expectOk(await api('POST', '/auth/login', { body: { email: 'email.tester@kfupm.edu.sa', password: 'Changed123' } }));
+});
+
+test('email failures', async () => {
+  useTransport(failingTransport);
+  try {
+    // the account is still created, and the student is told to resend
+    const signup = await api('POST', '/auth/signup', {
+      body: { name: 'Mail Down', email: 'mail.down@kfupm.edu.sa', password: 'Secret123' },
+    });
+    expectOk(signup, 201);
+    assert.match(signup.body.message, /could not send the verification email/);
+
+    expectError(await api('POST', '/auth/resend-code', { body: { email: 'mail.down@kfupm.edu.sa' } }), 500, /could not send the email/);
+    await addAccount('Reset Down', 'reset.down@kfupm.edu.sa');
+    expectError(await api('POST', '/auth/forgot-password', { body: { email: 'reset.down@kfupm.edu.sa' } }), 500, /could not send the email/);
+  } finally {
+    useTransport(recordingTransport);
+  }
+
+  // once the email service is back, resend works
+  expectOk(await api('POST', '/auth/resend-code', { body: { email: 'mail.down@kfupm.edu.sa' } }));
+  assert.ok(lastEmailTo('mail.down@kfupm.edu.sa'));
 });
