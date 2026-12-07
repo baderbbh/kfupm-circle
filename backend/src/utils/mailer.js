@@ -2,9 +2,12 @@ import nodemailer from 'nodemailer';
 import env from '../config/env.js';
 import { getEmailSettings } from '../services/settingsService.js';
 
-// Sends the account emails through Brevo's email API over HTTPS or over SMTP.
-// Many free hosts, including Render, block SMTP ports, so the API is the option
-// that works there. See config/env.js for the order the settings are checked.
+// Sends the account emails over HTTPS, either through a Google Apps Script
+// that sends from the project's Gmail account (see apps-script/Code.gs) or
+// through Brevo's email API, or over SMTP. Many free hosts, including Render,
+// block SMTP ports, so the HTTPS options are the ones that work there.
+// University mail filters drop Brevo's shared sender address, so Gmail through
+// Apps Script is the recommended option. See config/env.js for the order.
 // With no settings (local development), nothing is sent and the code or link
 // is printed in the server console instead.
 
@@ -42,6 +45,28 @@ export function brevoTransport(apiKey, fetchImpl = fetch) {
   };
 }
 
+// Sends through the Google Apps Script web app in apps-script/Code.gs, which
+// sends the email from the Gmail account that deployed it. The secret stops
+// anyone else from using the script.
+export function appsScriptTransport(url, secret, fetchImpl = fetch) {
+  return {
+    async sendMail({ from, to, subject, text, html }) {
+      const response = await fetchImpl(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ secret, to, subject, text, html, name: parseAddress(from).name }),
+        redirect: 'follow',
+        signal: AbortSignal.timeout(20000),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || !body.ok) {
+        throw new Error(`Gmail script failed: ${body.error || `status ${response.status}`}`);
+      }
+      return body;
+    },
+  };
+}
+
 function smtpTransport() {
   // Port 465 uses TLS from the start; other ports (587) upgrade with STARTTLS.
   return nodemailer.createTransport({
@@ -67,8 +92,12 @@ async function resolveSender() {
     return { transport: fixedTransport, from: env.mailFrom };
   }
   const saved = await getEmailSettings();
-  if (saved) {
-    return { transport: brevoTransport(saved.brevoApiKey), from: env.mailFrom || saved.mailFrom };
+  const from = env.mailFrom || saved?.mailFrom || 'KFUPM Circle';
+  if (saved?.scriptUrl) {
+    return { transport: appsScriptTransport(saved.scriptUrl, saved.secret), from };
+  }
+  if (saved?.brevoApiKey) {
+    return { transport: brevoTransport(saved.brevoApiKey), from };
   }
   return null;
 }
@@ -83,7 +112,7 @@ async function sendEmail({ to, subject, text, html }, consoleNote) {
   const sender = await resolveSender();
   if (!sender) {
     if (env.isProduction) {
-      throw new Error('Email is not set up. Run "npm run set-email" to save the Brevo settings.');
+      throw new Error('Email is not set up. Run "npm run set-gmail" to save the email settings.');
     }
     if (!env.isTest) {
       console.log(`[email not sent: email is not set up] ${consoleNote}`);
