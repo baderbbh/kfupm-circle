@@ -10,7 +10,8 @@
     "dev": "node --watch src/server.js",
     "test": "node --test --experimental-test-module-mocks tests/*.test.js",
     "smoke": "node tests/smoke.js",
-    "set-password": "node src/scripts/setPassword.js"
+    "set-password": "node src/scripts/setPassword.js",
+    "set-email": "node src/scripts/setEmail.js"
   },
   "engines": {
     "node": ">=20"

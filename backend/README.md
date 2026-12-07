@@ -44,12 +44,13 @@ All settings live in `backend/.env` (copy `.env.example`). Never commit `.env`.
 | `JWT_EXPIRES_IN` | No | `1d` | How long a sign-in token stays valid, e.g. `12h` |
 | `VERIFICATION_CODE_MINUTES` | No | `15` | How long an email verification code stays valid |
 | `PASSWORD_RESET_MINUTES` | No | `30` | How long a password reset link stays valid |
-| `SMTP_HOST` | Yes in production | | SMTP server used to send emails, e.g. `smtp.gmail.com` or `smtp-relay.brevo.com`. Without it, emails are not sent and codes and links are printed in the console |
+| `BREVO_API_KEY` | No | | Brevo API key. Optional: the deployed server reads the key saved with `npm run set-email` instead |
+| `SMTP_HOST` | No | | SMTP server, e.g. `smtp.gmail.com`. Not usable on Render's free plan, which blocks SMTP ports |
 | `SMTP_PORT` | No | `587` | `587` (STARTTLS) or `465` (TLS) |
-| `SMTP_USER` | Yes in production | | SMTP login |
-| `SMTP_PASS` | Yes in production | | SMTP password or app password |
-| `MAIL_FROM` | No | `SMTP_USER` | Sender shown in emails, e.g. `KFUPM Circle <your.address@gmail.com>` |
-| `FRONTEND_URL` | No | First `CLIENT_ORIGIN` | Front-end address used in password reset links |
+| `SMTP_USER` | No | | SMTP login |
+| `SMTP_PASS` | No | | SMTP password or app password |
+| `MAIL_FROM` | No | Saved sender or `SMTP_USER` | Sender shown in emails, e.g. `KFUPM Circle <your.address@gmail.com>` |
+| `FRONTEND_URL` | No | First `CLIENT_ORIGIN` | Front-end address for reset links when the request does not come from an allowed `CLIENT_ORIGIN` |
 
 Generate a `JWT_SECRET` with:
 
@@ -59,12 +60,16 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 
 ### Sending emails
 
-Verification codes and password reset links are sent with Nodemailer over SMTP. Any SMTP provider works:
+Verification codes and password reset links are sent with Brevo's email API over HTTPS. Render's free plan blocks SMTP ports, so SMTP cannot be used there, but HTTPS works. The Brevo key is saved in the database, so the deployed server needs no extra environment variables.
 
-- Gmail: turn on 2-Step Verification for the account, create an App Password (Google Account, Security, App passwords), then use `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_USER` = the Gmail address, and `SMTP_PASS` = the 16-letter app password.
-- Brevo (free plan): create an SMTP key under SMTP & API, verify the sender address, then use `SMTP_HOST=smtp-relay.brevo.com`, `SMTP_PORT=587`, and the SMTP login and key Brevo shows.
+One-time setup (free plan, 300 emails a day):
 
-In development the SMTP settings are optional: without `SMTP_HOST` the server prints the code or link in the console instead. In production the server does not start without them.
+1. Create a free account at brevo.com.
+2. Add the sender email under Senders, Domains & Dedicated IPs, and click the link Brevo emails to it.
+3. Create an API key under SMTP & API, API Keys.
+4. From `backend/` (with `MONGODB_URI` in `.env`), run `npm run set-email -- <api-key> <sender-email>`. It checks the key and the sender, sends a test email to the sender, and saves the settings. The server picks them up within a minute.
+
+The server checks the settings in this order: `BREVO_API_KEY`, then `SMTP_HOST`, then the saved Brevo key. With none of them, development prints the code or link in the console, and production tells the student the email could not be sent. Reset links open the site the request came from (if it is in `CLIENT_ORIGIN`), otherwise `FRONTEND_URL`.
 
 ## Scripts
 
@@ -76,6 +81,7 @@ Run these from the `backend` folder.
 | `npm start` | Start the server |
 | `npm test` | Run the automated API tests (no database needed, Node.js 22.3 or later) |
 | `npm run smoke` | Check every endpoint against the running server and the real database |
+| `npm run set-email -- <brevo-api-key> <sender-email>` | Save the Brevo email settings in the database (see Sending emails) |
 | `npm run set-password -- <email> <password>` | Give an account a password and make it active and verified, e.g. the seeded manager and admin |
 
 ## Authentication
@@ -85,7 +91,7 @@ Run these from the `backend` folder.
 3. `POST /api/auth/login` returns a token for verified, active accounts.
 4. Send the token on every protected request: `Authorization: Bearer <token>`.
 5. `POST /api/auth/logout` revokes the token.
-6. `POST /api/auth/forgot-password` emails a password reset link (`FRONTEND_URL/?email=...&token=...`; the token is also in the response outside production), and `POST /api/auth/reset-password` sets the new password with it.
+6. `POST /api/auth/forgot-password` emails a password reset link (`<site>/?email=...&token=...`; the token is also in the response outside production), and `POST /api/auth/reset-password` sets the new password with it.
 
 Passwords are stored as bcrypt hashes, and verification codes as SHA-256 hashes. Every protected request reloads the account, so suspended or deleted accounts lose access right away.
 
