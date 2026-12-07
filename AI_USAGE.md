@@ -38,3 +38,10 @@
 | C02 | Bader Albarjas | ChatGPT (GPT-6) | Helped review my modified Phase 5 project, compare frontend API routes with the updated backend, and identify configuration issues and features that still needed testing. | frontend/src/services/, frontend/src/pages/, frontend/src/App.jsx, README.md |
 | C02 | Bader Albarjas | ChatGPT (GPT-6) | Helped organize Phase 5 manual testing cases, frontend setup and Git commands, commit and pull request instructions, and AI-generated code artifacts saved as TXT files. | MANUAL_TESTS.md, README.md, AI evidence artifacts |
 
+## Phase 6 – Deployment
+
+| ID | Member | Tool Used | Purpose | Files Affected |
+|----|--------|-----------|---------|----------------|
+| C01 | Saad Alshahrani | Claude (Claude Opus 5.5) | Helped with sending verification codes and password reset links by email through Gmail (Google Apps Script), since Render's free plan blocks SMTP and KFUPM email blocked Brevo. | backend/src/utils/mailer.js, backend/src/controllers/authController.js, backend/src/config/env.js, backend/src/services/settingsService.js, backend/apps-script/Code.gs |
+| C01 | Saad Alshahrani | Claude (Claude Opus 5.5) | Helped with setup scripts for the email settings and for admin and club manager accounts. | backend/src/scripts/setGmail.js, backend/src/scripts/setEmail.js, backend/src/scripts/createAccount.js, backend/package.json |
+| C01 | Saad Alshahrani | Claude (Claude Opus 5.5) | Helped with the email tests and the documentation. | backend/tests/api.test.js, backend/tests/mailer.test.js, backend/README.md, backend/API.md, backend/.env.example |
