@@ -21,6 +21,14 @@ import {
 } from '../services/authService.js';
 import { sendVerificationEmail, sendPasswordResetEmail } from '../utils/mailer.js';
 
+// The reset link should open the site the request came from. Only origins
+// allowed by CORS (CLIENT_ORIGIN) are trusted; anything else gets FRONTEND_URL.
+const allowedOrigins = env.clientOrigin.split(',').map((origin) => origin.trim().replace(/\/+$/, ''));
+function frontendUrlFor(req) {
+  const origin = req.get('origin');
+  return origin && allowedOrigins.includes(origin) ? origin : env.frontendUrl;
+}
+
 const EMAIL_FAILED = 'We could not send the email right now. Please try again in a few minutes';
 
 // Sends an email and reports whether it worked, so one failed email does not
@@ -170,7 +178,7 @@ export async function forgotPassword(req, res) {
     const expiresAt = new Date(Date.now() + env.passwordResetMinutes * 60 * 1000);
     await setPasswordResetCode(user._id, hashCode(token), expiresAt);
 
-    if (!(await trySend(() => sendPasswordResetEmail(user, token)))) {
+    if (!(await trySend(() => sendPasswordResetEmail(user, token, frontendUrlFor(req))))) {
       throw ApiError.internal(EMAIL_FAILED);
     }
     if (!env.isProduction) {
