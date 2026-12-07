@@ -16,8 +16,14 @@ const env = {
   verificationCodeMinutes: Number(process.env.VERIFICATION_CODE_MINUTES) || 15,
   passwordResetMinutes: Number(process.env.PASSWORD_RESET_MINUTES) || 30,
 
-  // Sending emails over SMTP (Gmail, Brevo, or any SMTP provider).
-  // Without SMTP_HOST, codes and reset links are printed in the console instead.
+  // Sending emails. The server uses the first of these that is set:
+  // 1. BREVO_API_KEY: Brevo's email API over HTTPS (works on hosts that block
+  //    SMTP ports, such as Render's free plan).
+  // 2. SMTP_HOST: any SMTP provider (Gmail, Brevo, ...).
+  // 3. The Brevo key saved in the database with "npm run set-email". This is
+  //    what the deployed server uses, so no extra variables are needed there.
+  // With none of them, codes and reset links are printed in the console.
+  brevoApiKey: process.env.BREVO_API_KEY,
   smtp: {
     host: process.env.SMTP_HOST,
     port: Number(process.env.SMTP_PORT) || 587,
@@ -47,13 +53,6 @@ if (!env.jwtSecret) {
 // Password reset links open the front end (first CLIENT_ORIGIN by default).
 env.frontendUrl = (env.frontendUrl || env.clientOrigin.split(',')[0]).trim().replace(/\/+$/, '');
 
-// Accounts cannot be verified in production without sending emails.
-env.emailEnabled = Boolean(env.smtp.host);
-if (env.isProduction) {
-  const missing = ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS'].filter((name) => !process.env[name]);
-  if (missing.length) {
-    throw new Error(`${missing.join(', ')} missing. Add the SMTP settings to backend/.env so emails can be sent.`);
-  }
-}
+env.emailEnabled = Boolean(env.brevoApiKey || env.smtp.host);
 
 export default env;
