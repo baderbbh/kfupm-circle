@@ -11,7 +11,8 @@
     "test": "node --test --experimental-test-module-mocks tests/*.test.js",
     "smoke": "node tests/smoke.js",
     "set-password": "node src/scripts/setPassword.js",
-    "set-email": "node src/scripts/setEmail.js"
+    "set-email": "node src/scripts/setEmail.js",
+    "set-gmail": "node src/scripts/setGmail.js"
   },
   "engines": {
     "node": ">=20"

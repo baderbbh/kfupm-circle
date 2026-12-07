@@ -44,7 +44,7 @@ All settings live in `backend/.env` (copy `.env.example`). Never commit `.env`.
 | `JWT_EXPIRES_IN` | No | `1d` | How long a sign-in token stays valid, e.g. `12h` |
 | `VERIFICATION_CODE_MINUTES` | No | `15` | How long an email verification code stays valid |
 | `PASSWORD_RESET_MINUTES` | No | `30` | How long a password reset link stays valid |
-| `BREVO_API_KEY` | No | | Brevo API key. Optional: the deployed server reads the key saved with `npm run set-email` instead |
+| `BREVO_API_KEY` | No | | Brevo API key. Optional: the deployed server uses the settings saved with `npm run set-gmail` instead |
 | `SMTP_HOST` | No | | SMTP server, e.g. `smtp.gmail.com`. Not usable on Render's free plan, which blocks SMTP ports |
 | `SMTP_PORT` | No | `587` | `587` (STARTTLS) or `465` (TLS) |
 | `SMTP_USER` | No | | SMTP login |
@@ -60,16 +60,20 @@ node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 
 ### Sending emails
 
-Verification codes and password reset links are sent with Brevo's email API over HTTPS. Render's free plan blocks SMTP ports, so SMTP cannot be used there, but HTTPS works. The Brevo key is saved in the database, so the deployed server needs no extra environment variables.
+Verification codes and password reset links are sent over HTTPS, because Render's free plan blocks SMTP ports. The settings are saved in the database, so the deployed server needs no extra environment variables.
 
-One-time setup (free plan, 300 emails a day):
+Recommended: Gmail through Google Apps Script. Emails come from the project's Gmail account (kfupmcircle@gmail.com), which university mail accepts. Brevo also works, but its shared sender address is dropped by the KFUPM mail filter. Gmail allows about 100 emails a day.
 
-1. Create a free account at brevo.com.
-2. Add the sender email under Senders, Domains & Dedicated IPs, and click the link Brevo emails to it.
-3. Create an API key under SMTP & API, API Keys.
-4. From `backend/` (with `MONGODB_URI` in `.env`), run `npm run set-email -- <api-key> <sender-email>`. It checks the key and the sender, sends a test email to the sender, and saves the settings. The server picks them up within a minute.
+One-time setup, signed in as the project's Gmail account:
 
-The server checks the settings in this order: `BREVO_API_KEY`, then `SMTP_HOST`, then the saved Brevo key. With none of them, development prints the code or link in the console, and production tells the student the email could not be sent. Reset links open the site the request came from (if it is in `CLIENT_ORIGIN`), otherwise `FRONTEND_URL`.
+1. Open script.google.com, create a project, and paste `backend/apps-script/Code.gs`.
+2. Replace `CHANGE_ME` with a long random secret.
+3. Deploy, New deployment, Web app. Execute as: Me. Who has access: Anyone. Allow the permissions Google asks for and copy the web app URL.
+4. From `backend/` (with `MONGODB_URI` in `.env`), run `npm run set-gmail -- <web-app-url> <secret> <your-kfupm-email>`. It checks the script, sends a test email to your KFUPM address, and saves the settings. The server picks them up within a minute.
+
+Brevo instead: verify a sender in Brevo, create an API key, and run `npm run set-email -- <api-key> <sender-email>`.
+
+The server checks the settings in this order: `BREVO_API_KEY`, then `SMTP_HOST`, then the saved settings. With none of them, development prints the code or link in the console, and production tells the student the email could not be sent. Reset links open the site the request came from (if it is in `CLIENT_ORIGIN`), otherwise `FRONTEND_URL`.
 
 ## Scripts
 
@@ -81,7 +85,8 @@ Run these from the `backend` folder.
 | `npm start` | Start the server |
 | `npm test` | Run the automated API tests (no database needed, Node.js 22.3 or later) |
 | `npm run smoke` | Check every endpoint against the running server and the real database |
-| `npm run set-email -- <brevo-api-key> <sender-email>` | Save the Brevo email settings in the database (see Sending emails) |
+| `npm run set-gmail -- <web-app-url> <secret> [test-email]` | Save the Gmail (Apps Script) email settings in the database (see Sending emails) |
+| `npm run set-email -- <brevo-api-key> <sender-email>` | Save Brevo email settings in the database instead |
 | `npm run set-password -- <email> <password>` | Give an account a password and make it active and verified, e.g. the seeded manager and admin |
 
 ## Authentication
@@ -164,16 +169,17 @@ Every endpoint uses the format agreed in the planning document (Task 3):
 ```
 backend/
 ├── API.md            Endpoint reference with examples
+├── apps-script/      Google Apps Script that sends emails from the project's Gmail
 ├── src/
 │   ├── config/       Environment and database configuration
 │   ├── controllers/  Request handlers that call the services and send responses
 │   ├── middleware/   Shared Express middleware (sign-in, roles, club ownership, validation, errors)
 │   ├── models/       Mongoose models
 │   ├── routes/       Express routers, one file per resource
-│   ├── scripts/      Maintenance scripts (set-password)
+│   ├── scripts/      Maintenance scripts (set-password, set-gmail, set-email)
 │   ├── seeds/        Sample data
 │   ├── services/     Business logic and database operations
-│   ├── utils/        Small shared helpers (responses, errors, passwords, tokens)
+│   ├── utils/        Small shared helpers (responses, errors, passwords, tokens, mailer)
 │   └── validators/   Request validation rules
 └── tests/            Automated API tests and the smoke test
 ```
