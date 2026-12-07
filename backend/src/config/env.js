@@ -20,8 +20,9 @@ const env = {
   // 1. BREVO_API_KEY: Brevo's email API over HTTPS (works on hosts that block
   //    SMTP ports, such as Render's free plan).
   // 2. SMTP_HOST: any SMTP provider (Gmail, Brevo, ...).
-  // 3. The Brevo key saved in the database with "npm run set-email". This is
-  //    what the deployed server uses, so no extra variables are needed there.
+  // 3. The settings saved in the database with "npm run set-gmail" (Gmail
+  //    through Apps Script) or "npm run set-email" (Brevo). This is what the
+  //    deployed server uses, so no extra variables are needed there.
   // With none of them, codes and reset links are printed in the console.
   brevoApiKey: process.env.BREVO_API_KEY,
   smtp: {
