@@ -87,6 +87,7 @@ Run these from the `backend` folder.
 | `npm run smoke` | Check every endpoint against the running server and the real database |
 | `npm run set-gmail -- <web-app-url> <secret> [test-email]` | Save the Gmail (Apps Script) email settings in the database (see Sending emails) |
 | `npm run set-email -- <brevo-api-key> <sender-email>` | Save Brevo email settings in the database instead |
+| `npm run create-account -- <admin\|manager> <email> <password> "<name>" ["<club name>"]` | Create an admin or club manager account that can sign in right away, or upgrade an existing account; a manager can be put in charge of an existing club |
 | `npm run set-password -- <email> <password>` | Give an account a password and make it active and verified, e.g. the seeded manager and admin |
 
 ## Authentication
@@ -176,7 +177,7 @@ backend/
 │   ├── middleware/   Shared Express middleware (sign-in, roles, club ownership, validation, errors)
 │   ├── models/       Mongoose models
 │   ├── routes/       Express routers, one file per resource
-│   ├── scripts/      Maintenance scripts (set-password, set-gmail, set-email)
+│   ├── scripts/      Maintenance scripts (create-account, set-password, set-gmail, set-email)
 │   ├── seeds/        Sample data
 │   ├── services/     Business logic and database operations
 │   ├── utils/        Small shared helpers (responses, errors, passwords, tokens, mailer)
