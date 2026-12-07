@@ -61,8 +61,9 @@ before(async () => {
 
 after(() => server.close());
 
-async function api(method, path, { token, body, raw } = {}) {
+async function api(method, path, { token, body, raw, origin } = {}) {
   const headers = {};
+  if (origin) headers.Origin = origin;
   if (token) headers.Authorization = `Bearer ${token}`;
   if (body !== undefined || raw !== undefined) headers['Content-Type'] = 'application/json';
   const response = await fetch(baseUrl + path, {
@@ -633,6 +634,12 @@ test('verification and password reset emails', async () => {
     body: { email: link.searchParams.get('email'), token: link.searchParams.get('token'), password: 'Changed123' },
   }));
   expectOk(await api('POST', '/auth/login', { body: { email: 'email.tester@kfupm.edu.sa', password: 'Changed123' } }));
+
+  // the link opens the site the request came from, if CORS allows that site
+  expectOk(await api('POST', '/auth/forgot-password', { origin: 'http://localhost:5173', body: { email: 'email.tester@kfupm.edu.sa' } }));
+  assert.match(lastEmailTo('email.tester@kfupm.edu.sa').text, /http:\/\/localhost:5173\/\?email=/);
+  expectOk(await api('POST', '/auth/forgot-password', { origin: 'https://evil.example', body: { email: 'email.tester@kfupm.edu.sa' } }));
+  assert.doesNotMatch(lastEmailTo('email.tester@kfupm.edu.sa').text, /evil\.example/);
 });
 
 test('email failures', async () => {
