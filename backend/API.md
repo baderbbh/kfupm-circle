@@ -81,7 +81,9 @@ Tokens expire after `JWT_EXPIRES_IN` (1 day by default). `POST /api/auth/logout`
 
 Errors: 409 email already registered or already verified; 400 wrong or expired code or reset link; 401 wrong email or password; 403 unverified or suspended account.
 
-There is no email service yet. Verification codes and reset tokens are printed in the server console, and when `NODE_ENV` is not `production` they are also returned in the response as `verification.devCode` and `devToken`. A reset link stays valid for `PASSWORD_RESET_MINUTES` (30 by default) and works once. The front-end reset link can carry the email and token, e.g. `/reset-password?email=...&token=...`.
+Verification codes and password reset links are emailed to the student (see Sending emails in the README). When `NODE_ENV` is not `production` they are also returned in the response as `verification.devCode` and `devToken`, so the front end and Postman work without an inbox. A reset link stays valid for `PASSWORD_RESET_MINUTES` (30 by default) and works once. The emailed link opens the front end as `FRONTEND_URL/?email=...&token=...`.
+
+If the email cannot be sent: signup still returns 201 with a message to use Resend code, and `resend-code` and `forgot-password` return 500 "We could not send the email right now. Please try again in a few minutes".
 
 ### Profiles / Students
 

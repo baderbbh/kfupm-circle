@@ -44,12 +44,27 @@ All settings live in `backend/.env` (copy `.env.example`). Never commit `.env`.
 | `JWT_EXPIRES_IN` | No | `1d` | How long a sign-in token stays valid, e.g. `12h` |
 | `VERIFICATION_CODE_MINUTES` | No | `15` | How long an email verification code stays valid |
 | `PASSWORD_RESET_MINUTES` | No | `30` | How long a password reset link stays valid |
+| `SMTP_HOST` | Yes in production | | SMTP server used to send emails, e.g. `smtp.gmail.com` or `smtp-relay.brevo.com`. Without it, emails are not sent and codes and links are printed in the console |
+| `SMTP_PORT` | No | `587` | `587` (STARTTLS) or `465` (TLS) |
+| `SMTP_USER` | Yes in production | | SMTP login |
+| `SMTP_PASS` | Yes in production | | SMTP password or app password |
+| `MAIL_FROM` | No | `SMTP_USER` | Sender shown in emails, e.g. `KFUPM Circle <your.address@gmail.com>` |
+| `FRONTEND_URL` | No | First `CLIENT_ORIGIN` | Front-end address used in password reset links |
 
 Generate a `JWT_SECRET` with:
 
 ```bash
 node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
 ```
+
+### Sending emails
+
+Verification codes and password reset links are sent with Nodemailer over SMTP. Any SMTP provider works:
+
+- Gmail: turn on 2-Step Verification for the account, create an App Password (Google Account, Security, App passwords), then use `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=587`, `SMTP_USER` = the Gmail address, and `SMTP_PASS` = the 16-letter app password.
+- Brevo (free plan): create an SMTP key under SMTP & API, verify the sender address, then use `SMTP_HOST=smtp-relay.brevo.com`, `SMTP_PORT=587`, and the SMTP login and key Brevo shows.
+
+In development the SMTP settings are optional: without `SMTP_HOST` the server prints the code or link in the console instead. In production the server does not start without them.
 
 ## Scripts
 
@@ -65,12 +80,12 @@ Run these from the `backend` folder.
 
 ## Authentication
 
-1. `POST /api/auth/signup` creates a student account and a six-digit verification code. There is no email service yet, so the code is printed in the server console, and outside production it is also returned in the response as `verification.devCode`.
+1. `POST /api/auth/signup` creates a student account and emails a six-digit verification code. Outside production the code is also returned in the response as `verification.devCode`.
 2. `POST /api/auth/verify` checks the code and returns a sign-in token.
 3. `POST /api/auth/login` returns a token for verified, active accounts.
 4. Send the token on every protected request: `Authorization: Bearer <token>`.
 5. `POST /api/auth/logout` revokes the token.
-6. `POST /api/auth/forgot-password` creates a reset link token (shown in the console, and in the response outside production), and `POST /api/auth/reset-password` sets the new password with it.
+6. `POST /api/auth/forgot-password` emails a password reset link (`FRONTEND_URL/?email=...&token=...`; the token is also in the response outside production), and `POST /api/auth/reset-password` sets the new password with it.
 
 Passwords are stored as bcrypt hashes, and verification codes as SHA-256 hashes. Every protected request reloads the account, so suspended or deleted accounts lose access right away.
 
