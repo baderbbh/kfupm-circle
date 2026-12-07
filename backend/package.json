@@ -13,7 +13,8 @@
     "set-password": "node src/scripts/setPassword.js",
     "create-account": "node src/scripts/createAccount.js",
     "set-email": "node src/scripts/setEmail.js",
-    "set-gmail": "node src/scripts/setGmail.js"
+    "set-gmail": "node src/scripts/setGmail.js",
+    "create-demo-accounts": "node src/scripts/createDemoAccounts.js"
   },
   "engines": {
     "node": ">=20"
