@@ -19,25 +19,37 @@ import {
   setPasswordResetCode,
   setPasswordHash,
 } from '../services/authService.js';
+import { sendVerificationEmail, sendPasswordResetEmail } from '../utils/mailer.js';
 
-// Creates a new verification code for the user and "sends" it.
-// There is no email service yet, so the code is printed in the server
-// console, and outside production it is also returned in the response so
-// the front end and Postman can use it.
+const EMAIL_FAILED = 'We could not send the email right now. Please try again in a few minutes';
+
+// Sends an email and reports whether it worked, so one failed email does not
+// crash the request. The error is logged for the server owner.
+async function trySend(send) {
+  try {
+    await send();
+    return true;
+  } catch (error) {
+    console.error('Email could not be sent:', error.message);
+    return false;
+  }
+}
+
+// Creates a new verification code and emails it to the user. Outside
+// production the code is also returned in the response, so the front end,
+// Postman, and the smoke test can use it without opening an inbox.
 async function issueVerificationCode(user) {
   const code = generateVerificationCode();
   const expiresAt = new Date(Date.now() + env.verificationCodeMinutes * 60 * 1000);
   await setVerificationCode(user._id, hashCode(code), expiresAt);
 
-  if (!env.isProduction && !env.isTest) {
-    console.log(`Verification code for ${user.email}: ${code}`);
-  }
+  const emailSent = await trySend(() => sendVerificationEmail(user, code));
 
   const verification = { expiresAt };
   if (!env.isProduction) {
     verification.devCode = code;
   }
-  return verification;
+  return { verification, emailSent };
 }
 
 // POST /api/auth/signup
@@ -49,10 +61,14 @@ export async function signup(req, res) {
   }
 
   const user = await createUser({ name, email, passwordHash: await hashPassword(password) });
-  const verification = await issueVerificationCode(user);
+  const { verification, emailSent } = await issueVerificationCode(user);
 
+  // The account exists either way; if the email failed, the student can use
+  // "Resend code" once the email service is back.
   sendCreated(res, {
-    message: 'Account created. Enter the verification code sent to your email',
+    message: emailSent
+      ? 'Account created. Enter the verification code sent to your email'
+      : 'Account created, but we could not send the verification email. Use "Resend code" to try again',
     data: { user: toAccount(user), verification },
   });
 }
@@ -92,7 +108,11 @@ export async function resendCode(req, res) {
 
   let verification;
   if (user && !user.isVerified && user.accountStatus === 'active') {
-    verification = await issueVerificationCode(user);
+    const issued = await issueVerificationCode(user);
+    if (!issued.emailSent) {
+      throw ApiError.internal(EMAIL_FAILED);
+    }
+    verification = issued.verification;
   }
 
   sendSuccess(res, {
@@ -137,9 +157,8 @@ export async function me(req, res) {
 }
 
 // POST /api/auth/forgot-password
-// Creates a password reset link that stays valid for PASSWORD_RESET_MINUTES.
-// There is no email service yet, so the link token is printed in the server
-// console, and outside production it is also returned in the response.
+// Emails a password reset link that stays valid for PASSWORD_RESET_MINUTES.
+// Outside production the token is also returned in the response.
 // Replies the same way whether or not the email exists.
 export async function forgotPassword(req, res) {
   const { email } = req.validated.body;
@@ -151,8 +170,8 @@ export async function forgotPassword(req, res) {
     const expiresAt = new Date(Date.now() + env.passwordResetMinutes * 60 * 1000);
     await setPasswordResetCode(user._id, hashCode(token), expiresAt);
 
-    if (!env.isProduction && !env.isTest) {
-      console.log(`Password reset token for ${user.email}: ${token}`);
+    if (!(await trySend(() => sendPasswordResetEmail(user, token)))) {
+      throw ApiError.internal(EMAIL_FAILED);
     }
     if (!env.isProduction) {
       reset = { expiresAt, devToken: token };
